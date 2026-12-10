@@ -15,20 +15,19 @@ export function GuidePage() {
           <ol className="guide-steps">
             <li>{t('MP3 veya WAV dosyanı aç.', 'Open your MP3 or WAV.')}</li>
             <li>{t('Mesajını yaz. Gösterilen uzunluk sınırını aşma.', 'Write your message within the displayed limit.')}</li>
-            <li>{t('Bir MIDI dosyası yükle veya notaları elle gir. MIDI birden fazla iz içeriyorsa kullanacağın izi seç.', 'Import a MIDI file or enter the notes. If the MIDI has several tracks, choose the one to use.')}</li>
             <li>{t('Şifrele düğmesine bas. Mesaj dosyaya otomatik olarak eklenir.', 'Press Encrypt. The message is added to the file automatically.')}</li>
             <li>{t('WAV dosyasını indir ve gizli anahtarı kaydet. Dosyayı alıcıya gönder; anahtarı ayrı ve güvenli bir kanaldan paylaş.', 'Download the WAV and save the secret key. Send the file to your recipient and share the key through a separate secure channel.')}</li>
           </ol>
-          <p>{t('Notaların başlangıç ve sürelerini tabloda değiştirebilirsin. Sesi kestikten sonra bu zamanları tekrar kontrol et.', 'You can change note start times and durations in the table. Check those times again after cutting the audio.')}</p>
-          <Link href="/encode" className="text-link">{t('Mesaj şifrele')}<ArrowRight size={14} /></Link>
+          <p>{t('Kendi notalarını kullanmak istersen Ses ve nota ayarları bölümünü aç. Burada notaları elle girebilir veya MIDI yükleyebilirsin.', 'To use your own notes, open Audio and note settings. You can enter notes manually or import MIDI.')}</p>
+          <Link href="/panel" className="text-link">{t('Mesaj şifrele')}<ArrowRight size={14} /></Link>
         </section>
         <section className="studio-card" id="guide-decoding"><UnlockKeyhole size={23} /><h2>{t('Mesaj çöz')}</h2>
           <ol className="guide-steps">
             <li>{t('Göndericiden gelen WAV dosyasını aç.', 'Open the WAV received from the sender.')}</li>
             <li>{t('Paylaşılan gizli anahtarı yapıştır.', 'Paste the shared secret key.')}</li>
-            <li>{t('Deşifre et düğmesine bas. Açılan mesajı kopyalayabilir veya metin dosyası olarak indirebilirsin.', 'Press Decrypt. Copy the opened message or download it as a text file.')}</li>
+            <li>{t('Mesajı aç düğmesine bas. Açılan mesajı kopyalayabilir veya metin dosyası olarak indirebilirsin.', 'Press Open message. Copy the opened message or download it as a text file.')}</li>
           </ol>
-          <p>{t('MIDI dosyası gerekmez. Dosya açılamıyorsa anahtarı kontrol et ve göndericiden gelen özgün WAV dosyasını kullan.', 'No MIDI file is needed. If the message cannot be opened, check the key and use the original WAV from the sender.')}</p>
+          <p>{t('Dosya açılamıyorsa anahtarı kontrol et ve göndericiden gelen özgün WAV dosyasını kullan.', 'If the message cannot be opened, check the key and use the original WAV from the sender.')}</p>
           <Link href="/decode" className="text-link">{t('Mesaj çöz')}<ArrowRight size={14} /></Link>
         </section>
         <section className="studio-card" id="guide-files"><FileAudio size={23} /><h2>{t('Dosyalar', 'Files')}</h2>

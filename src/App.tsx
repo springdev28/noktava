@@ -13,6 +13,6 @@ function Pages() {
   const { t } = useI18n()
   const { path } = useRouter()
   if (path === '/') return <HomePage />
-  return <AppShell>{path === '/studio' ? <StudioPage /> : path === '/encode' ? <EncodePage /> : path === '/decode' ? <DecodePage /> : path === '/guide' ? <GuidePage /> : <div className="studio-empty"><h1>{t('Bu sayfa bulunamadı.')}</h1><Link href="/studio" className="studio-button primary">{t('Stüdyoya dön')}</Link></div>}</AppShell>
+  return <AppShell>{path === '/studio' ? <StudioPage /> : ['/panel', '/encode'].includes(path) ? <EncodePage /> : path === '/decode' ? <DecodePage /> : path === '/guide' ? <GuidePage /> : <div className="studio-empty"><h1>{t('Bu sayfa bulunamadı.')}</h1><Link href="/panel" className="studio-button primary">{t('Panele dön', 'Back to panel')}</Link></div>}</AppShell>
 }
 export default function App() { return <I18nProvider><Router><StudioProvider><Pages /></StudioProvider></Router></I18nProvider> }

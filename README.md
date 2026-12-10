@@ -30,15 +30,16 @@ The [Figma file](https://www.figma.com/design/CLb4yxWNUk33Qe5yxZ93BQ) contains t
 
 | URL | Page |
 | --- | --- |
-| `/` | Message encryption and decoding entry points |
+| `/` | Home |
+| `/panel` | Control panel, opens on message encryption |
 | `/studio` | Audio studio |
-| `/encode` | Message encryption |
+| `/encode` | Previous link for message encryption, opens the same panel |
 | `/decode` | Message decoding and file inspection |
 | `/guide` | Usage guide |
 
-Each page has its own URL. Internal navigation and browser back/forward preserve the in-memory working audio. Refreshing or closing the page clears the session. The included `public/.htaccess` configures Hostinger's static hosting to serve `index.html` for application routes. Vite's development and preview servers already do this. The old `/#workspace` address opens `/studio`.
+The panel keeps encryption, decoding and audio editing one click apart. Internal navigation and browser back/forward preserve the in-memory working audio. Refreshing or closing the page clears the session. The included `public/.htaccess` configures Hostinger's static hosting to serve `index.html` for application routes. Vite's development and preview servers already do this. The old `/#workspace` address opens `/studio`.
 
-The homepage retains the rotating sound sculpture and flowing strands, with message encryption and decoding as the primary actions. The sound studio is available under Advanced. The brand is written `noktava.`, including the period. Website copy contains practical usage instructions, without promotional sections or explanations of the underlying method. Implementation details remain in repository documentation.
+The centered homepage includes the rotating sculpture, an orange wordmark period and one button that opens the control panel.
 
 ## Audio studio
 
@@ -53,7 +54,7 @@ The studio uses mono 48 kHz working audio and exports 16-bit PCM WAV. Stereo is 
 
 ## Encryption
 
-The default sender flow is upload MP3/WAV, write a message, choose notes or import MIDI, encrypt, then download the WAV and copy the generated key. Technical controls are collapsed under Advanced options. The separate sound studio is optional.
+Choose an MP3 or WAV file, write a message, encrypt it, then download the WAV and copy the generated key. The app uses default note settings. Audio and note settings is where you can change those settings or import MIDI.
 
 - AES-256-GCM using browser Web Crypto, a fresh random 256-bit key, distinct 96-bit IVs and 128-bit tags for control and message packets.
 - Note-adaptive or fixed quadratic patterns; selectable QIM strength from 0.02 to 0.20 and harmonic bands 2–6.
@@ -64,7 +65,7 @@ New exports use NKTV v4. Notes, exact timing, message length and decoding settin
 
 ## Decoding
 
-- Separate encrypted WAV input and Hex/Base64 key input.
+- Encrypted WAV input and a single key field that accepts Hex or Base64.
 - Keyless v4 inspection shows locked file details. Notes, tempo, strength, harmonic and message size are available only after authentication.
 - Legacy public metadata remains inspectable with explicit unverified status. Optional raw data inspection remains under Advanced.
 - Manual header offset in samples for carriers with an added prefix. This cannot reconstruct deleted or re-encoded data and never bypasses authentication.

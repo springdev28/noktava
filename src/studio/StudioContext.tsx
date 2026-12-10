@@ -26,7 +26,7 @@ function useStudioState() {
   const [log, setLog] = useState<string[]>([])
   const [message, setMessage] = useState('')
   const [encoded, setEncoded] = useState<EncodedResult | null>(null)
-  const [decoder, setDecoder] = useState<{ file: File | null; key: string; keyFormat: 'hex' | 'base64'; offset: number; manual: boolean; info: CarrierInfo | null; plaintext: string | null }>({ file: null, key: '', keyFormat: 'hex', offset: 0, manual: false, info: null, plaintext: null })
+  const [decoder, setDecoder] = useState<{ file: File | null; key: string; offset: number; manual: boolean; info: CarrierInfo | null; plaintext: string | null }>({ file: null, key: '', offset: 0, manual: false, info: null, plaintext: null })
   const busyRef = useRef(false)
   const addLog = (entry: string) => setLog(list => [entry, ...list].slice(0, 12))
   const replace = useCallback((next: Asset) => {

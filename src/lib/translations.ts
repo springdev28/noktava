@@ -1,5 +1,6 @@
 /** English interface copy. User messages, keys and filenames are never translated. */
 export const english: Record<string, string> = {
+  'Anahtar geçersiz. Göndericinin paylaştığı anahtarın tamamını yapıştır.': 'Invalid key. Paste the full key shared by the sender.',
   'Dosya inceleniyor…': 'Inspecting file…',
   'Ses stüdyosu': 'Sound studio',
   'Mesaj şifrele': 'Encrypt message',

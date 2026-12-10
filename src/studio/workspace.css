@@ -1,0 +1,342 @@
+.workspace {
+  display: block;
+  min-height: 100svh;
+}
+
+.workspace-width {
+  width: min(100% - 48px, 1120px);
+  margin-inline: auto;
+}
+
+.workspace-header {
+  border-bottom: 1px solid var(--line);
+}
+
+.workspace-header > div,
+.workspace-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.workspace-header > div {
+  min-height: 72px;
+  justify-content: space-between;
+}
+
+.workspace-header .brand-symbol {
+  width: 28px;
+  height: 28px;
+}
+
+.workspace-header .brand-wordmark {
+  font-size: 25px;
+}
+
+.workspace-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.workspace-help:hover,
+.workspace-help[aria-current] {
+  color: var(--orange-soft);
+}
+
+.workspace-main {
+  padding-block: clamp(24px, 5vw, 58px);
+}
+
+.workspace-main:focus {
+  outline: none;
+}
+
+.workspace-frame {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #111e19;
+}
+
+.workspace-tools {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  background: #0b1712;
+}
+
+.workspace-tools a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 8px 6px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.3;
+}
+
+.workspace-tools a:hover {
+  color: #f3f0e5;
+  background: #213229;
+}
+
+.workspace-tools a[aria-current] {
+  border-color: #ff854a52;
+  color: #ffbb96;
+  background: #ff854a16;
+}
+
+.workspace-tools svg {
+  flex-shrink: 0;
+}
+
+.workspace-content {
+  padding: clamp(20px, 4vw, 42px);
+  min-width: 0;
+}
+
+.workspace-content .studio-page-heading {
+  margin-bottom: 24px;
+}
+
+.workspace-content .studio-page-heading p {
+  font-size: 13px;
+}
+
+.message-form {
+  display: grid;
+  gap: 18px;
+}
+
+.message-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.message-field {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #0d1914;
+}
+
+.message-field h2 {
+  margin: 0;
+  font-size: 17px;
+  letter-spacing: -.2px;
+}
+
+.message-field p,
+.message-field small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-field textarea {
+  display: block;
+  flex: 1;
+  min-height: 94px;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid #425348;
+  border-radius: 7px;
+  background: #091411;
+  color: inherit;
+  padding: 12px;
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.message-field audio {
+  width: 100%;
+  height: 38px;
+  min-width: 0;
+}
+
+.message-file {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 94px;
+  width: 100%;
+  border: 1px dashed #657a6c;
+  border-radius: 7px;
+  background: #0b1712;
+  color: #f3f0e5;
+  padding: 12px;
+  text-align: center;
+}
+
+.message-file:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: #ff854a0b;
+}
+
+.message-file svg {
+  color: var(--orange);
+}
+
+.message-file strong {
+  overflow-wrap: anywhere;
+}
+
+.message-field-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.message-field-actions > .studio-button {
+  min-height: 36px;
+  font-size: 12px;
+}
+
+.workspace-content .message-submit {
+  justify-self: start;
+  min-height: 44px;
+  padding-inline: 18px;
+  font-size: 14px;
+}
+
+.message-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.message-tools .advanced-options {
+  overflow: visible;
+}
+
+.message-tools .studio-card:first-child {
+  border-radius: 0 0 8px 8px;
+}
+
+.message-advanced-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 0 14px 14px;
+}
+
+.message-advanced-content > .studio-button {
+  justify-self: start;
+}
+
+.message-output {
+  margin-top: 22px;
+}
+
+.message-output .key-output {
+  width: 100%;
+  max-width: none;
+}
+
+.message-output .studio-help {
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .workspace-width {
+    width: calc(100% - 24px);
+  }
+
+  .workspace-header > div {
+    min-height: 62px;
+  }
+
+  .message-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .message-field textarea {
+    font-size: 16px;
+  }
+
+  .message-submit {
+    width: 100%;
+  }
+
+  .workspace-tools a {
+    flex-direction: column;
+    gap: 5px;
+    font-size: 12px;
+  }
+
+  .workspace-content .studio-page-heading {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 360px) {
+  .workspace-content {
+    padding-inline: 14px;
+  }
+
+  .message-advanced-content {
+    padding-inline: 8px;
+  }
+
+  .message-tools .note-editor {
+    padding: 12px;
+  }
+
+  .message-tools .note-table-heading,
+  .message-tools .timed-note-row {
+    grid-template-columns: 18px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 30px;
+  }
+
+  .workspace-header-actions {
+    gap: 9px;
+  }
+
+  .workspace-help {
+    gap: 4px;
+  }
+}
+
+fieldset.message-advanced-content {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+
+.guide-steps {
+  margin: 18px 0;
+  padding-left: 20px;
+  color: #b6c8bb;
+  font-size: 13px;
+  line-height: 1.9;
+}
+
+.guide-steps li {
+  padding-left: 5px;
+  margin-bottom: 9px;
+}
