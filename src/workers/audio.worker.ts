@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import { encryptAudio, decodeCarrier, inspectWav, makeDemo, readWav, type DecodeOptions, type Settings } from '../lib/audio'
-import { waveformPeaks } from '../lib/waveform'
+import { waveformPreview } from '../lib/waveform'
 import { audioStats, editSamples, loadEditorAudio, packAudio, spectrogram, type EditCommand } from '../lib/editor'
 
 type Request = { id: number; operation: string; buffer: ArrayBuffer; message: string; settings: Settings; key: string; samples: Float32Array; command: EditCommand; start: number; end: number; maxHz: number; options: DecodeOptions }
@@ -9,9 +9,8 @@ self.onmessage = async (event: MessageEvent<Request>) => {
   try {
     if (operation === 'inspect') self.postMessage({ id, result: inspectWav(buffer) })
     else if (operation === 'waveform') {
-      const audio = readWav(buffer)
-      const { min, max } = waveformPeaks(audio.samples)
-      self.postMessage({ id, result: { min, max, duration: audio.samples.length / audio.sampleRate } }, [min.buffer, max.buffer])
+      const result = waveformPreview(buffer)
+      self.postMessage({ id, result }, [result.min.buffer, result.max.buffer])
     } else if (operation === 'load' || operation === 'editor-demo' || operation === 'edit') {
       const result = operation === 'edit' ? packAudio(editSamples(event.data.samples, event.data.command)) : loadEditorAudio(operation === 'editor-demo' ? makeDemo(90, true) : buffer)
       self.postMessage({ id, result }, [result.samples.buffer, result.wav])

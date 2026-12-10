@@ -1,4 +1,4 @@
-import { SAMPLE_RATE } from './audio'
+import { readWav, SAMPLE_RATE } from './audio'
 
 export type WaveLevel = { stride: number; min: Float32Array; max: Float32Array; energy: Float64Array; count: Uint32Array }
 export type WavePyramid = { samples: Float32Array; levels: WaveLevel[] }
@@ -89,3 +89,10 @@ export function waveformPeaks(samples: Float32Array, maxBuckets = 720) {
 }
 
 export type WaveformPreview = ReturnType<typeof waveformPeaks> & { duration: number }
+
+/** Receiver preview of the uploaded file as stored, without 48 kHz resampling. */
+export function waveformPreview(buffer: ArrayBuffer): WaveformPreview {
+  const audio = readWav(buffer)
+  const { min, max } = waveformPeaks(audio.samples)
+  return { min, max, duration: audio.samples.length / audio.sampleRate }
+}

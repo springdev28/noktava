@@ -1,7 +1,53 @@
 import { describe, expect, it } from 'vitest'
-import { buildWavePyramid, clampView, preciseTime, timeTicks, waveformPeaks, waveRange, zoomView } from '../src/lib/waveform'
+import { buildWavePyramid, clampView, preciseTime, timeTicks, waveformPeaks, waveformPreview, waveRange, zoomView } from '../src/lib/waveform'
 import { editSamples } from '../src/lib/editor'
-import { SAMPLE_RATE } from '../src/lib/audio'
+import { SAMPLE_RATE, writeWav } from '../src/lib/audio'
+
+function label(view: DataView, offset: number, text: string) {
+  for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i))
+}
+
+function writePcmWav(channels: Float32Array[], options: { rate?: number; bits?: 16 | 24 | 32; kind?: 1 | 3; extras?: { id: string; bytes: Uint8Array }[] } = {}) {
+  const rate = options.rate ?? SAMPLE_RATE
+  const bits = options.bits ?? 16
+  const kind = options.kind ?? 1
+  const extras = options.extras ?? []
+  const frames = channels[0].length
+  const align = channels.length * (bits / 8)
+  const dataSize = frames * align
+  const extraSize = extras.reduce((sum, chunk) => sum + 8 + chunk.bytes.length + chunk.bytes.length % 2, 0)
+  const buffer = new ArrayBuffer(44 + extraSize + dataSize)
+  const view = new DataView(buffer)
+  label(view, 0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(view, 8, 'WAVE')
+  label(view, 12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, kind, true)
+  view.setUint16(22, channels.length, true); view.setUint32(24, rate, true)
+  view.setUint32(28, rate * align, true); view.setUint16(32, align, true); view.setUint16(34, bits, true)
+  let offset = 36
+  for (const chunk of extras) {
+    label(view, offset, chunk.id)
+    view.setUint32(offset + 4, chunk.bytes.length, true)
+    new Uint8Array(buffer, offset + 8, chunk.bytes.length).set(chunk.bytes)
+    offset += 8 + chunk.bytes.length + chunk.bytes.length % 2
+  }
+  label(view, offset, 'data'); view.setUint32(offset + 4, dataSize, true)
+  let cursor = offset + 8
+  for (let i = 0; i < frames; i++) {
+    for (const channel of channels) {
+      const sample = channel[i]
+      if (kind === 3) { view.setFloat32(cursor, sample, true); cursor += 4 }
+      else if (bits === 16) { view.setInt16(cursor, Math.round(sample * 32767), true); cursor += 2 }
+      else if (bits === 32) { view.setInt32(cursor, Math.round(sample * 2147483647), true); cursor += 4 }
+      else {
+        const integer = Math.max(-8388608, Math.min(8388607, Math.round(sample * 8388607)))
+        view.setUint8(cursor, integer & 0xff)
+        view.setUint8(cursor + 1, integer >> 8 & 0xff)
+        view.setUint8(cursor + 2, integer >> 16 & 0xff)
+        cursor += 3
+      }
+    }
+  }
+  return buffer
+}
 
 describe('waveform display and navigation', () => {
   it('retains signed peaks across the full preview, including the last sample', () => {
@@ -10,6 +56,47 @@ describe('waveform display and navigation', () => {
     expect(preview.min).toEqual(Float32Array.of(.25, -.75))
     expect(preview.max).toEqual(Float32Array.of(.5, 1))
     expect(waveformPeaks(Float32Array.of(-.5)).max).toEqual(Float32Array.of(-.5))
+    expect(waveformPeaks(new Float32Array()).min).toHaveLength(0)
+  })
+  it('previews the uploaded WAV at its native rate, including stereo, 24-bit, float and extra chunks', () => {
+    const native = writePcmWav([Float32Array.of(.25, -.5, 1, -.125, .75)], { rate: 44100, bits: 32, kind: 3 })
+    const preview = waveformPreview(native)
+    expect(preview.duration).toBe(5 / 44100)
+    expect(preview.duration).not.toBe(5 / SAMPLE_RATE)
+    expect(preview.min).toEqual(Float32Array.of(.25, -.5, 1, -.125, .75))
+    expect(preview.max).toEqual(preview.min)
+
+    const stereo = writePcmWav([Float32Array.of(1, -.5), Float32Array.of(-1, .25)])
+    const mixed = waveformPreview(stereo)
+    expect(mixed.min[0]).toBeCloseTo(0, 4)
+    expect(mixed.max[1]).toBeCloseTo(-.125, 4)
+
+    const pcm24 = writePcmWav([Float32Array.of(-.75, .5)], { bits: 24 })
+    expect(waveformPreview(pcm24).min[0]).toBeCloseTo(-.75, 4)
+    expect(waveformPreview(pcm24).max[1]).toBeCloseTo(.5, 4)
+
+    const float32 = writePcmWav([Float32Array.of(.125, -.25)], { bits: 32, kind: 3 })
+    expect(waveformPreview(float32).min).toEqual(Float32Array.of(.125, -.25))
+
+    const listed = writePcmWav([Float32Array.of(.5, -.5)], {
+      extras: [{ id: 'LIST', bytes: Uint8Array.from([73, 78, 70, 79, 1]) }],
+    })
+    expect(waveformPreview(listed).max[0]).toBeCloseTo(.5, 4)
+    expect(waveformPreview(writeWav(Float32Array.of(0, 1, -1, 0))).duration).toBe(4 / SAMPLE_RATE)
+  })
+  it('rejects truncated, compressed and empty files before any preview is built', () => {
+    expect(() => waveformPreview(new ArrayBuffer(12))).toThrow('WAV')
+    expect(() => waveformPreview(writeWav(new Float32Array(8)).slice(0, 50))).toThrow('eksik')
+    const compressed = writePcmWav([Float32Array.of(.1, .2)])
+    new DataView(compressed).setUint16(20, 2, true)
+    expect(() => waveformPreview(compressed)).toThrow('Sıkıştırılmış')
+    const empty = writePcmWav([new Float32Array(0)])
+    expect(() => waveformPreview(empty)).toThrow('ses verisi')
+  })
+  it('formats the receiver duration in hundredths and rolls over a minute', () => {
+    expect(preciseTime(1.5, 2)).toBe('00:01.50')
+    expect(preciseTime(59.996, 2)).toBe('01:00.00')
+    expect(preciseTime(0, 2)).toBe('00:00.00')
   })
   it('retains true positive and negative extrema and RMS across cache boundaries', () => {
     const samples = Float32Array.from({ length: 5000 }, (_, i) => .3 + .5 * Math.sin(i / 17))
