@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
-import { DEFAULT_NOTES, MAX_FILE_BYTES, SAMPLE_RATE, parseNotes, type Settings, type CarrierInfo } from '../lib/audio'
+import { DEFAULT_NOTES, MAX_FILE_BYTES, SAMPLE_RATE, parseNotes, type Settings } from '../lib/audio'
 import { audioTask } from '../lib/worker-client'
 import type { AudioStats, EditCommand, EditorAudio, Selection } from '../lib/editor'
 import { importMp3 } from '../lib/import-audio'
@@ -26,7 +26,7 @@ function useStudioState() {
   const [log, setLog] = useState<string[]>([])
   const [message, setMessage] = useState('')
   const [encoded, setEncoded] = useState<EncodedResult | null>(null)
-  const [decoder, setDecoder] = useState<{ file: File | null; key: string; offset: number; manual: boolean; info: CarrierInfo | null; plaintext: string | null }>({ file: null, key: '', offset: 0, manual: false, info: null, plaintext: null })
+  const [decoder, setDecoder] = useState<{ file: File | null; key: string; offset: number; manual: boolean; plaintext: string | null }>({ file: null, key: '', offset: 0, manual: false, plaintext: null })
   const busyRef = useRef(false)
   const addLog = (entry: string) => setLog(list => [entry, ...list].slice(0, 12))
   const replace = useCallback((next: Asset) => {

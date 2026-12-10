@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { buildWavePyramid, clampView, preciseTime, timeTicks, waveRange, zoomView } from '../src/lib/waveform'
+import { buildWavePyramid, clampView, preciseTime, timeTicks, waveformPeaks, waveRange, zoomView } from '../src/lib/waveform'
 import { editSamples } from '../src/lib/editor'
 import { SAMPLE_RATE } from '../src/lib/audio'
 
 describe('waveform display and navigation', () => {
+  it('retains signed peaks across the full preview, including the last sample', () => {
+    const samples = Float32Array.of(.25, .5, -.75, .125, 1)
+    const preview = waveformPeaks(samples, 2)
+    expect(preview.min).toEqual(Float32Array.of(.25, -.75))
+    expect(preview.max).toEqual(Float32Array.of(.5, 1))
+    expect(waveformPeaks(Float32Array.of(-.5)).max).toEqual(Float32Array.of(-.5))
+  })
   it('retains true positive and negative extrema and RMS across cache boundaries', () => {
     const samples = Float32Array.from({ length: 5000 }, (_, i) => .3 + .5 * Math.sin(i / 17))
     samples[1024] = 1; samples[2177] = -1

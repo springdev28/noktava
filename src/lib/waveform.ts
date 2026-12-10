@@ -67,3 +67,25 @@ export function preciseTime(seconds: number, digits = 3) {
   const scale = 10 ** digits, units = Math.round(Math.max(0, seconds) * scale)
   return `${Math.floor(units / (60 * scale)).toString().padStart(2, '0')}:${((units % (60 * scale)) / scale).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`
 }
+
+/** Signed extrema in consecutive time buckets for a full-recording preview. */
+export function waveformPeaks(samples: Float32Array, maxBuckets = 720) {
+  const count = Math.min(maxBuckets, samples.length)
+  const min = new Float32Array(count)
+  const max = new Float32Array(count)
+  for (let bucket = 0; bucket < count; bucket++) {
+    const start = Math.floor(bucket * samples.length / count)
+    const end = Math.floor((bucket + 1) * samples.length / count)
+    let low = samples[start]
+    let high = low
+    for (let i = start + 1; i < end; i++) {
+      low = Math.min(low, samples[i])
+      high = Math.max(high, samples[i])
+    }
+    min[bucket] = low
+    max[bucket] = high
+  }
+  return { min, max }
+}
+
+export type WaveformPreview = ReturnType<typeof waveformPeaks> & { duration: number }

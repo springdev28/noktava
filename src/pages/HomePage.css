@@ -72,3 +72,15 @@
 .visual-hero .language-switch {
   margin-top: 22px;
 }
+
+.visual-help {
+  margin-top: 16px;
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.visual-help:hover {
+  color: var(--orange-soft);
+}

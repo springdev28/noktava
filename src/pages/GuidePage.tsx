@@ -5,7 +5,7 @@ import { Link } from '../lib/router'
 export function GuidePage() {
   const { t } = useI18n()
   return <>
-    <div className="studio-page-heading"><div><h1>{t('Kullanım kılavuzu')}</h1><p>{t('Mesaj şifreleme ve gelen mesajı açma.', 'Encrypting a message and opening a received message.')}</p></div><BookOpen size={28} strokeWidth={1.5} /></div>
+    <div className="studio-page-heading"><div><h1>{t('Kullanım kılavuzu')}</h1><p>{t('Dosya seçme, mesaj gönderme ve açma, ses düzenleme.', 'Choose files, send and open messages, and edit audio.')}</p></div><BookOpen size={28} strokeWidth={1.5} /></div>
     <div className="guide-grid">
       <nav className="studio-card guide-toc" aria-label={t('Kılavuz bölümleri')}>
         <a href="#guide-encoding">{t('Mesaj şifrele')}</a><a href="#guide-decoding">{t('Mesaj çöz')}</a><a href="#guide-files">{t('Dosyalar', 'Files')}</a><a href="#guide-editor">{t('Ses stüdyosu')} <small>({t('İsteğe bağlı', 'Optional')})</small></a><a href="#guide-shortcuts">{t('Klavye kısayolları', 'Keyboard shortcuts')}</a>
@@ -15,16 +15,15 @@ export function GuidePage() {
           <ol className="guide-steps">
             <li>{t('MP3 veya WAV dosyanı aç.', 'Open your MP3 or WAV.')}</li>
             <li>{t('Mesajını yaz. Gösterilen uzunluk sınırını aşma.', 'Write your message within the displayed limit.')}</li>
-            <li>{t('Şifrele düğmesine bas. Mesaj dosyaya otomatik olarak eklenir.', 'Press Encrypt. The message is added to the file automatically.')}</li>
-            <li>{t('WAV dosyasını indir ve gizli anahtarı kaydet. Dosyayı alıcıya gönder; anahtarı ayrı ve güvenli bir kanaldan paylaş.', 'Download the WAV and save the secret key. Send the file to your recipient and share the key through a separate secure channel.')}</li>
+            <li>{t('Dosyayı ve anahtarı hazırlamak için Şifrele’ye bas.', 'Press Encrypt to prepare the file and key.')}</li>
+            <li>{t('WAV dosyasını indirip alıcıya gönder. Gizli anahtarı kopyala ve ayrı bir kanaldan paylaş.', 'Download the WAV and send it to the recipient. Copy the secret key and share it through a separate channel.')}</li>
           </ol>
-          <p>{t('Kendi notalarını kullanmak istersen Ses ve nota ayarları bölümünü aç. Burada notaları elle girebilir veya MIDI yükleyebilirsin.', 'To use your own notes, open Audio and note settings. You can enter notes manually or import MIDI.')}</p>
           <Link href="/panel" className="text-link">{t('Mesaj şifrele')}<ArrowRight size={14} /></Link>
         </section>
         <section className="studio-card" id="guide-decoding"><UnlockKeyhole size={23} /><h2>{t('Mesaj çöz')}</h2>
           <ol className="guide-steps">
-            <li>{t('Göndericiden gelen WAV dosyasını aç.', 'Open the WAV received from the sender.')}</li>
-            <li>{t('Paylaşılan gizli anahtarı yapıştır.', 'Paste the shared secret key.')}</li>
+            <li>{t('Göndericiden gelen WAV dosyasını yükle. Dosyanın ses dalgası yükleme alanında görünür.', 'Upload the WAV from the sender. Its waveform appears in the upload area.')}</li>
+            <li>{t('Gizli anahtar alanına göndericinin ayrı paylaştığı metnin tamamını yapıştır.', 'Paste the full key that the sender shared separately into the Secret key field.')}</li>
             <li>{t('Mesajı aç düğmesine bas. Açılan mesajı kopyalayabilir veya metin dosyası olarak indirebilirsin.', 'Press Open message. Copy the opened message or download it as a text file.')}</li>
           </ol>
           <p>{t('Dosya açılamıyorsa anahtarı kontrol et ve göndericiden gelen özgün WAV dosyasını kullan.', 'If the message cannot be opened, check the key and use the original WAV from the sender.')}</p>
@@ -38,12 +37,12 @@ export function GuidePage() {
           </dl>
           <p>{t('Sayfayı yenilemeden veya kapatmadan önce dosyanı ve anahtarını kaydet. Şifrelenmiş WAV dosyasını düzenlemeden ve MP3’e dönüştürmeden paylaş.', 'Save your file and key before reloading or closing the page. Share the encrypted WAV without editing it or converting it to MP3.')}</p>
         </section>
-        <section className="studio-card" id="guide-editor"><AudioLines size={23} /><h2>{t('Ses stüdyosu')}</h2><p>{t('İsteğe bağlıdır. Mesaj şifrelemek için sesi elle düzenlemen gerekmez.', 'Optional. You do not need to edit the audio manually to encrypt a message.')}</p>
+        <section className="studio-card" id="guide-editor"><AudioLines size={23} /><h2>{t('Ses stüdyosu')}</h2><p>{t('Dalga grafiğinde sesi inceleyebilir, seçtiğin bölgeyi düzenleyebilir ve sonucu WAV olarak kaydedebilirsin.', 'Inspect the waveform, edit a selected region and export the result as a WAV.')}</p>
           <ol className="guide-steps">
             <li>{t('Ses dosyası aç düğmesiyle bir MP3 veya WAV seç.', 'Choose an MP3 or WAV with Open audio.')}</li>
             <li>{t('Üstteki küçük dalgada gezin. 10 s, 1 s ve 10 ms düğmeleriyle yakınlaş.', 'Move through the recording in the small overview. Use 10 s, 1 s and 10 ms to zoom.')}</li>
             <li>{t('Büyük dalgada sürükleyerek bir bölge seç. Turuncu tutamaçlarla başlangıcı ve bitişi ayarla.', 'Drag across the main waveform to select a region. Move the orange handles to adjust its start and end.')}</li>
-            <li>{t('Kes, kopyala veya kırp. Örnekleri çiz ile dalgayı elle değiştirebilirsin. Geri al, son düzenlemeyi geri getirir.', 'Cut, copy or trim. Use Draw samples to edit the waveform by hand. Undo restores the previous edit.')}</li>
+            <li>{t('Bir düzenleme seç veya Örnekleri çiz ile dalgayı elle değiştir. Çizerken ve düzenleme uygulanınca grafik güncellenir. Geri al ile önceki hâline dönebilirsin.', 'Choose an edit or use Draw samples to change the waveform by hand. The graph updates while drawing and when edits are applied. Use Undo to return to the previous version.')}</li>
             <li>{t('Bitirdiğinde WAV dışa aktar düğmesiyle dosyanı kaydet.', 'When finished, save your file with Export WAV.')}</li>
           </ol>
           <p>{t('Dalga formunda yatay eksen zaman, dikey eksen ses seviyesidir. Spektrogramdaki parlak alanlar daha güçlü frekansları gösterir. Dikey ölçek, oynatma hızı ve dinleme ses seviyesi yalnızca önizlemeyi etkiler.', 'In the waveform, time runs horizontally and audio level vertically. Brighter areas in the spectrogram show stronger frequencies. Vertical scale, playback speed and listening volume affect only the preview.')}</p>

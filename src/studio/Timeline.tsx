@@ -12,7 +12,7 @@ import './Timeline.css'
 const HEIGHT = 300, TOP = 34, BOTTOM = 20, MIDDLE = (HEIGHT + TOP - BOTTOM) / 2, HALF = (HEIGHT - TOP - BOTTOM) / 2
 export function Timeline({ asset, selection, onSelection, disabled = false, compare, onCursor, resetKey, pointSelection = false, onDraw, selectionActions }: {
   asset: Asset; selection: Selection; onSelection?: (selection: Selection) => void; disabled?: boolean; compare?: Float32Array; onCursor?: (seconds: number) => void
-  resetKey?: number; pointSelection?: boolean; selectionActions?: ReactNode; onDraw?: (start: number, samples: Float32Array) => void
+  resetKey?: number; pointSelection?: boolean; selectionActions?: ReactNode; onDraw?: (start: number, samples: Float32Array) => Promise<void>
 }) {
   const { t } = useI18n()
   const canvasRef = useRef<HTMLCanvasElement>(null), overviewRef = useRef<HTMLCanvasElement>(null), hostRef = useRef<HTMLDivElement>(null), audioRef = useRef<HTMLAudioElement>(null)
@@ -163,7 +163,7 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     const kind = edge ?? (tool === 'draw' && detailed && onDraw ? 'draw' : 'select')
     audioRef.current?.pause(); event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.focus()
     dragging.current = { x: event.clientX, time: pointerTime(event), kind, anchor: selection }
-    if (kind === 'draw') { draft.current.clear(); drawPoint(event) }
+    if (kind === 'draw') { draft.current = new Map(); drawPoint(event) }
   }
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
     const drag = dragging.current
@@ -179,9 +179,16 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     const drag = dragging.current
     if (!drag) return
     if (drag.kind === 'draw' && draft.current.size && onDraw) {
-      const indices = [...draft.current.keys()], start = Math.min(...indices), end = Math.max(...indices) + 1
-      const values = asset.samples.slice(start, end); for (const [index, value] of draft.current) values[index - start] = value
-      onDraw(start / SAMPLE_RATE, values); draft.current.clear(); setDraftVersion(n => n + 1)
+      const pending = draft.current
+      const indices = [...pending.keys()]
+      const start = Math.min(...indices), end = Math.max(...indices) + 1
+      const values = asset.samples.slice(start, end)
+      for (const [index, value] of pending) values[index - start] = value
+      void onDraw(start / SAMPLE_RATE, values).finally(() => {
+        if (draft.current !== pending) return
+        pending.clear()
+        setDraftVersion(n => n + 1)
+      })
     } else if (drag.kind === 'select' && Math.abs(event.clientX - drag.x) < 3) {
       seek(pointerTime(event)); if (pointSelection && onSelection) onSelection({ start: pointerTime(event), end: pointerTime(event) })
     } else if (drag.kind === 'select') seek(Math.min(drag.time, pointerTime(event)))

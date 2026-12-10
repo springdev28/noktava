@@ -30,6 +30,7 @@ export default function HomePage() {
           {t('Uygulamayı aç', 'Open app')}
           <ArrowRight size={18} aria-hidden="true" />
         </Link>
+        <Link href="/guide" className="visual-help">{t('Kullanım kılavuzu')}</Link>
         <LanguageSwitch />
       </div>
     </main>
