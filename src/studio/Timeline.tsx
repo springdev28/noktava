@@ -2,7 +2,7 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { AudioLines, Focus, Maximize2, Pause, Pencil, Play, Repeat2, SkipBack, Square, Volume2, Waves, ZoomIn, ZoomOut, MousePointer2 } from 'lucide-react'
 import { SAMPLE_RATE } from '../lib/audio'
-import type { Selection, Spectrogram } from '../lib/editor'
+import { drawnSamples, finishDrawDraft, type Selection, type Spectrogram } from '../lib/editor'
 import { buildWavePyramid, clampView, preciseTime, timeTicks, waveRange, zoomView, type WavePyramid } from '../lib/waveform'
 import { audioTask } from '../lib/worker-client'
 import type { Asset } from './StudioContext'
@@ -180,13 +180,9 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     if (!drag) return
     if (drag.kind === 'draw' && draft.current.size && onDraw) {
       const pending = draft.current
-      const indices = [...pending.keys()]
-      const start = Math.min(...indices), end = Math.max(...indices) + 1
-      const values = asset.samples.slice(start, end)
-      for (const [index, value] of pending) values[index - start] = value
-      void onDraw(start / SAMPLE_RATE, values).finally(() => {
-        if (draft.current !== pending) return
-        pending.clear()
+      const drawn = drawnSamples(asset.samples, pending)
+      if (drawn) void onDraw(drawn.start, drawn.values).finally(() => {
+        if (!finishDrawDraft(draft.current, pending)) return
         setDraftVersion(n => n + 1)
       })
     } else if (drag.kind === 'select' && Math.abs(event.clientX - drag.x) < 3) {

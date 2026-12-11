@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { encryptAudio, decodeCarrier, inspectWav, makeDemo, readWav, type DecodeOptions, type Settings } from '../lib/audio'
+import { encryptAudio, decodeCarrier, decryptReply, inspectWav, makeDemo, readWav, type DecodeOptions, type Settings } from '../lib/audio'
 import { waveformPreview } from '../lib/waveform'
 import { audioStats, editSamples, loadEditorAudio, packAudio, spectrogram, type EditCommand } from '../lib/editor'
 
@@ -25,8 +25,7 @@ self.onmessage = async (event: MessageEvent<Request>) => {
       const samples = readWav(result.wav).samples
       self.postMessage({ id, result: { ...result, samples, stats: audioStats(samples) } }, [result.wav, samples.buffer])
     } else if (operation === 'decrypt') {
-      const { plaintext } = await decodeCarrier(buffer, key, event.data.options)
-      self.postMessage({ id, result: { plaintext } })
+      self.postMessage({ id, result: decryptReply(await decodeCarrier(buffer, key, event.data.options)) })
     }
     else throw new Error('Bilinmeyen işlem.')
   } catch (error) {

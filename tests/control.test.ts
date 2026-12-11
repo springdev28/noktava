@@ -1,6 +1,6 @@
 import { createDecipheriv } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { capacity, decodeCarrier, decryptAudio, encryptAudio, headerBlocks, inspectCarrier, parseNotes, readWav, SAMPLE_RATE, writeWav, type Encoded } from '../src/lib/audio'
+import { capacity, decodeCarrier, decryptAudio, decryptReply, encryptAudio, headerBlocks, inspectCarrier, parseNotes, readWav, SAMPLE_RATE, writeWav, type Encoded } from '../src/lib/audio'
 import { legacyFixture } from './fixtures/legacy'
 
 const size = 1024, bootBlocks = 28 * 8
@@ -105,6 +105,16 @@ describe('encrypted in-audio control packets', () => {
     const info = inspectCarrier(encoded.wav)
     expect(info).toMatchObject({ version: 4, locked: true, authenticated: false, controlEncrypted: true })
     for (const field of ['notes', 'bpm', 'step', 'harmonic', 'pattern', 'startSeconds', 'endSeconds', 'ciphertextBytes', 'ciphertextHex']) expect(info).not.toHaveProperty(field)
+  })
+  it('posts only verified plaintext from the decode worker, never authenticated control details', async () => {
+    const decoded = await decodeCarrier(encoded.wav, encoded.key)
+    const reply = decryptReply(decoded)
+    expect(reply).toEqual({ plaintext: text })
+    expect(Object.keys(reply)).toEqual(['plaintext'])
+    expect(reply).not.toHaveProperty('info')
+    expect(decoded.info).toMatchObject({ authenticated: true, bpm: 240, notes: [{ midi: 60, duration: 1 }, { midi: 62, duration: 1 }, { midi: 65, duration: 1 }, { midi: 64, duration: 1 }] })
+    expect(decoded.info.ciphertextBytes).toBeGreaterThan(0)
+    expect(decoded.info).toHaveProperty('ciphertextHex')
   })
   it('uses distinct IVs and binds both encrypted packets to the framing', async () => {
     const spy = vi.spyOn(crypto.subtle, 'encrypt')

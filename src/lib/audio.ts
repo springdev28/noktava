@@ -567,6 +567,11 @@ export async function decryptAudio(buffer: ArrayBuffer, keyText: string, options
   return (await decodeCarrier(buffer, keyText, options)).plaintext
 }
 
+/** Decode-page worker reply: verified plaintext only, never authenticated control details. */
+export function decryptReply(decoded: Decoded) {
+  return { plaintext: decoded.plaintext }
+}
+
 /** Original synthesized carrier, not a downloaded recording. */
 export function makeDemo(seconds = 90, _advanced = false): ArrayBuffer {
   const samples = new Float32Array(SAMPLE_RATE * seconds)

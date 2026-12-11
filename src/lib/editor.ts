@@ -20,6 +20,23 @@ export function packAudio(samples: Float32Array, sourceRate = SAMPLE_RATE): Edit
   return { samples, wav: writeWav(samples), stats: audioStats(samples), sourceRate }
 }
 
+/** Timeline draw stroke → contiguous replacement samples for the worker edit command. */
+export function drawnSamples(input: Float32Array, draft: Map<number, number>) {
+  if (!draft.size) return null
+  const indices = [...draft.keys()]
+  const start = Math.min(...indices), end = Math.max(...indices) + 1
+  const values = input.slice(start, end)
+  for (const [index, value] of draft) values[index - start] = value
+  return { start: start / SAMPLE_RATE, values }
+}
+
+/** Keep a newer in-progress stroke when an earlier async draw edit finishes. */
+export function finishDrawDraft(current: Map<number, number>, pending: Map<number, number>) {
+  if (current !== pending) return false
+  pending.clear()
+  return true
+}
+
 export function loadEditorAudio(buffer: ArrayBuffer): EditorAudio {
   const audio = readWav(buffer)
   return packAudio(resample(audio), audio.sampleRate)

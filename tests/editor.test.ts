@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { legacyFixture } from './fixtures/legacy'
-import { audioStats, editSamples, keyToHex, spectrum, spectrogram } from '../src/lib/editor'
+import { audioStats, drawnSamples, editSamples, finishDrawDraft, keyToHex, spectrum, spectrogram } from '../src/lib/editor'
 import { SAMPLE_RATE, capacity, decodeCarrier, decryptAudio, encryptAudio, headerSize, inspectCarrier, parseNotes, readWav, writeWav } from '../src/lib/audio'
 
 const base = { notes: parseNotes('60:1, 62:1, 65:1, 64:1'), bpm: 180, startSeconds: 0 }
@@ -39,6 +39,30 @@ describe('manual audio edits', () => {
   })
   it('rejects invalid and zero-length regions', () => {
     for (const range of [{ start: -1, end: 1 }, { start: 0, end: 0 }, { start: NaN, end: 1 }, { start: 0, end: 5 }]) expect(() => editSamples(input, { kind: 'silence', ...range })).toThrow()
+  })
+  it('replaces only the drawn samples and leaves untouched samples intact', () => {
+    const original = input.slice()
+    const draft = new Map([[1, -.5], [3, .75]])
+    expect(drawnSamples(input, new Map())).toBeNull()
+    const drawn = drawnSamples(input, draft)!
+    expect(drawn.start).toBe(1 / SAMPLE_RATE)
+    expect(drawn.values).toEqual(Float32Array.from([-.5, .3, .75]))
+    const output = editSamples(input, { kind: 'draw', start: drawn.start, end: drawn.start + drawn.values.length / SAMPLE_RATE, drawnSamples: drawn.values })
+    expect(output).toEqual(Float32Array.from([.1, -.5, .3, .75, .5, .6]))
+    expect(input).toEqual(original)
+    expect(() => editSamples(input, { kind: 'draw', start: 0, end: 1 / SAMPLE_RATE, drawnSamples: Float32Array.of(1.1) })).toThrow('geçersiz')
+    expect(() => editSamples(input, { kind: 'draw', start: 0, end: 1 / SAMPLE_RATE, drawnSamples: Float32Array.of(Number.NaN) })).toThrow('geçersiz')
+    expect(() => editSamples(input, { kind: 'draw', start: 0, end: 2 / SAMPLE_RATE, drawnSamples: Float32Array.of(.1) })).toThrow('geçersiz')
+    expect(() => editSamples(new Float32Array(20000), { kind: 'draw', start: 0, end: 16385 / SAMPLE_RATE, drawnSamples: new Float32Array(16385) })).toThrow('geçersiz')
+  })
+  it('does not clear a newer draw stroke when an earlier async edit finishes', () => {
+    const first = new Map([[0, .1]])
+    const second = new Map([[1, .2]])
+    expect(finishDrawDraft(second, first)).toBe(false)
+    expect(first.size).toBe(1)
+    expect(second.get(1)).toBe(.2)
+    expect(finishDrawDraft(first, first)).toBe(true)
+    expect(first.size).toBe(0)
   })
   it('measures actual peak and RMS', () => {
     const stats = audioStats(Float32Array.from([.5, -.5, .5, -.5]))
