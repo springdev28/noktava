@@ -1,28 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import { buildWavePyramid, clampView, preciseTime, timeTicks, waveformPeaks, waveformPreview, waveRange, zoomView } from '../src/lib/waveform'
 import { editSamples } from '../src/lib/editor'
-import { SAMPLE_RATE, writeWav } from '../src/lib/audio'
+import { MAX_CARRIER_BYTES, SAMPLE_RATE, writeWav } from '../src/lib/audio'
 
 function label(view: DataView, offset: number, text: string) {
   for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i))
 }
 
-function writePcmWav(channels: Float32Array[], options: { rate?: number; bits?: 16 | 24 | 32; kind?: 1 | 3; extras?: { id: string; bytes: Uint8Array }[] } = {}) {
+function writePcmWav(channels: Float32Array[], options: { rate?: number; bits?: 8 | 16 | 24 | 32; kind?: 1 | 3; fmtExtra?: Uint8Array; extras?: { id: string; bytes: Uint8Array }[] } = {}) {
   const rate = options.rate ?? SAMPLE_RATE
   const bits = options.bits ?? 16
   const kind = options.kind ?? 1
   const extras = options.extras ?? []
+  const fmtExtra = options.fmtExtra ?? new Uint8Array()
   const frames = channels[0].length
   const align = channels.length * (bits / 8)
   const dataSize = frames * align
   const extraSize = extras.reduce((sum, chunk) => sum + 8 + chunk.bytes.length + chunk.bytes.length % 2, 0)
-  const buffer = new ArrayBuffer(44 + extraSize + dataSize)
+  const buffer = new ArrayBuffer(44 + fmtExtra.length + extraSize + dataSize)
   const view = new DataView(buffer)
   label(view, 0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(view, 8, 'WAVE')
-  label(view, 12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, kind, true)
+  label(view, 12, 'fmt '); view.setUint32(16, 16 + fmtExtra.length, true); view.setUint16(20, kind, true)
   view.setUint16(22, channels.length, true); view.setUint32(24, rate, true)
   view.setUint32(28, rate * align, true); view.setUint16(32, align, true); view.setUint16(34, bits, true)
-  let offset = 36
+  new Uint8Array(buffer, 36, fmtExtra.length).set(fmtExtra)
+  let offset = 36 + fmtExtra.length
   for (const chunk of extras) {
     label(view, offset, chunk.id)
     view.setUint32(offset + 4, chunk.bytes.length, true)
@@ -83,6 +85,28 @@ describe('waveform display and navigation', () => {
     })
     expect(waveformPreview(listed).max[0]).toBeCloseTo(.5, 4)
     expect(waveformPreview(writeWav(Float32Array.of(0, 1, -1, 0))).duration).toBe(4 / SAMPLE_RATE)
+
+    const pcm32 = writePcmWav([Float32Array.of(-.5, .25, -.125)], { bits: 32 })
+    const integerPreview = waveformPreview(pcm32)
+    expect(integerPreview.duration).toBe(3 / SAMPLE_RATE)
+    expect(integerPreview.min[0]).toBeCloseTo(-.5, 4)
+    expect(integerPreview.max[1]).toBeCloseTo(.25, 4)
+    expect(integerPreview.min.buffer).not.toBe(integerPreview.max.buffer)
+
+    const stereo32 = writePcmWav([Float32Array.of(1, -.5), Float32Array.of(-1, .25)], { bits: 32 })
+    const mixed32 = waveformPreview(stereo32)
+    expect(mixed32.min[0]).toBeCloseTo(0, 4)
+    expect(mixed32.max[1]).toBeCloseTo(-.125, 4)
+
+    const native8k = writePcmWav([Float32Array.of(.5, -.5, .25, -.25)], { rate: 8000, bits: 32 })
+    expect(waveformPreview(native8k).duration).toBe(4 / 8000)
+    expect(waveformPreview(native8k).duration).not.toBe(4 / SAMPLE_RATE)
+
+    const extensible = writePcmWav([Float32Array.of(.75, -.25)], {
+      bits: 24,
+      fmtExtra: Uint8Array.from([22, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 16, 0, 128, 0, 0, 170, 0, 56, 155, 113]),
+    })
+    expect(waveformPreview(extensible).max[0]).toBeCloseTo(.75, 4)
   })
   it('rejects truncated, compressed and empty files before any preview is built', () => {
     expect(() => waveformPreview(new ArrayBuffer(12))).toThrow('WAV')
@@ -92,6 +116,35 @@ describe('waveform display and navigation', () => {
     expect(() => waveformPreview(compressed)).toThrow('Sıkıştırılmış')
     const empty = writePcmWav([new Float32Array(0)])
     expect(() => waveformPreview(empty)).toThrow('ses verisi')
+  })
+  it('rejects 8-bit, illegal rates, overlong, misaligned, non-finite and oversized files before any preview is built', () => {
+    const pcm8 = writePcmWav([Float32Array.of(.1, .2)])
+    const eight = new DataView(pcm8)
+    eight.setUint16(34, 8, true)
+    eight.setUint16(32, 1, true)
+    eight.setUint32(28, SAMPLE_RATE, true)
+    expect(() => waveformPreview(pcm8)).toThrow('16/24/32')
+
+    const slow = writePcmWav([Float32Array.of(.1, .2)], { rate: 7999 })
+    expect(() => waveformPreview(slow)).toThrow('16/24/32')
+    const fast = writePcmWav([Float32Array.of(.1, .2)], { rate: 192001 })
+    expect(() => waveformPreview(fast)).toThrow('16/24/32')
+
+    const overlong = writePcmWav([new Float32Array(8000 * 600 + 1)], { rate: 8000 })
+    expect(() => waveformPreview(overlong)).toThrow('10 dakika')
+
+    const misaligned = writePcmWav([Float32Array.of(.1, .2)])
+    new DataView(misaligned).setUint16(32, 1, true)
+    expect(() => waveformPreview(misaligned)).toThrow('16/24/32')
+
+    const nan = writePcmWav([Float32Array.of(.25)], { bits: 32, kind: 3 })
+    new DataView(nan).setFloat32(44, Number.NaN, true)
+    expect(() => waveformPreview(nan)).toThrow('geçersiz örnekler')
+    const inf = writePcmWav([Float32Array.of(.25)], { bits: 32, kind: 3 })
+    new DataView(inf).setFloat32(44, Number.POSITIVE_INFINITY, true)
+    expect(() => waveformPreview(inf)).toThrow('geçersiz örnekler')
+
+    expect(() => waveformPreview(new ArrayBuffer(MAX_CARRIER_BYTES + 1))).toThrow('60 MB')
   })
   it('formats the receiver duration in hundredths and rolls over a minute', () => {
     expect(preciseTime(1.5, 2)).toBe('00:01.50')

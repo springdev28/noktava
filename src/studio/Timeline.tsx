@@ -2,7 +2,7 @@ import { useI18n } from '../lib/i18n'
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { AudioLines, Focus, Maximize2, Pause, Pencil, Play, Repeat2, SkipBack, Square, Volume2, Waves, ZoomIn, ZoomOut, MousePointer2 } from 'lucide-react'
 import { SAMPLE_RATE } from '../lib/audio'
-import { drawnSamples, finishDrawDraft, type Selection, type Spectrogram } from '../lib/editor'
+import { drawnSamples, finishDrawDraft, paintDrawStroke, type DrawPoint, type Selection, type Spectrogram } from '../lib/editor'
 import { buildWavePyramid, clampView, preciseTime, timeTicks, waveRange, zoomView, type WavePyramid } from '../lib/waveform'
 import { audioTask } from '../lib/worker-client'
 import type { Asset } from './StudioContext'
@@ -23,7 +23,7 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
   const [playing, setPlaying] = useState(false), [cursor, setCursor] = useState(0), [volume, setVolume] = useState(.75), [speed, setSpeed] = useState(1), [loop, setLoop] = useState(false)
   const [draftVersion, setDraftVersion] = useState(0)
   const draft = useRef(new Map<number, number>()), playbackPosition = useRef(0)
-  const rangePlayback = useRef(false), dragging = useRef<{ x: number; time: number; kind: 'select' | 'start' | 'end' | 'draw'; anchor: Selection; previous?: { index: number; value: number } } | null>(null)
+  const rangePlayback = useRef(false), dragging = useRef<{ x: number; time: number; kind: 'select' | 'start' | 'end' | 'draw'; anchor: Selection; previous?: DrawPoint } | null>(null)
   const overviewDrag = useRef<{ offset: number } | null>(null)
   const pyramid = useMemo(() => buildWavePyramid(asset.samples), [asset.samples])
   const comparison = useMemo(() => compare ? buildWavePyramid(compare) : null, [compare])
@@ -150,12 +150,13 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
   function drawPoint(event: PointerEvent) {
     const drag = dragging.current
     if (!drag || !detailed) return
-    const rect = hostRef.current!.getBoundingClientRect(), index = Math.max(0, Math.min(asset.samples.length - 1, Math.round(pointerTime(event) * SAMPLE_RATE)))
-    const value = Math.max(-1, Math.min(1, (MIDDLE - (event.clientY - rect.top)) / HALF / verticalZoom))
-    const previous = drag.previous ?? { index, value }, from = Math.min(index, previous.index), to = Math.max(index, previous.index)
-    if (to - from > 16384) return
-    for (let i = from; i <= to; i++) draft.current.set(i, previous.index === index ? value : previous.value + (value - previous.value) * (i - previous.index) / (index - previous.index))
-    drag.previous = { index, value }; setDraftVersion(n => n + 1)
+    const rect = hostRef.current!.getBoundingClientRect()
+    const painted = paintDrawStroke(draft.current, drag.previous, {
+      index: Math.round(pointerTime(event) * SAMPLE_RATE),
+      value: (MIDDLE - (event.clientY - rect.top)) / HALF / verticalZoom,
+    }, asset.samples.length)
+    if (!painted) return
+    drag.previous = painted; setDraftVersion(n => n + 1)
   }
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     if (disabled || event.button !== 0) return

@@ -37,6 +37,19 @@ export function finishDrawDraft(current: Map<number, number>, pending: Map<numbe
   return true
 }
 
+export type DrawPoint = { index: number; value: number }
+
+/** Pointer stroke → sample map, interpolating between points and skipping jumps larger than a draw edit. */
+export function paintDrawStroke(draft: Map<number, number>, previous: DrawPoint | undefined, next: DrawPoint, sampleCount: number) {
+  const index = Math.max(0, Math.min(sampleCount - 1, Math.round(next.index)))
+  const value = Math.max(-1, Math.min(1, next.value))
+  const last = previous ?? { index, value }
+  const from = Math.min(index, last.index), to = Math.max(index, last.index)
+  if (to - from > 16384) return null
+  for (let i = from; i <= to; i++) draft.set(i, last.index === index ? value : last.value + (value - last.value) * (i - last.index) / (index - last.index))
+  return { index, value }
+}
+
 export function loadEditorAudio(buffer: ArrayBuffer): EditorAudio {
   const audio = readWav(buffer)
   return packAudio(resample(audio), audio.sampleRate)

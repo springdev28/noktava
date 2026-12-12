@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { legacyFixture } from './fixtures/legacy'
-import { audioStats, drawnSamples, editSamples, finishDrawDraft, keyToHex, spectrum, spectrogram } from '../src/lib/editor'
+import { audioStats, drawnSamples, editSamples, finishDrawDraft, keyToHex, paintDrawStroke, spectrum, spectrogram } from '../src/lib/editor'
 import { SAMPLE_RATE, capacity, decodeCarrier, decryptAudio, encryptAudio, headerSize, inspectCarrier, parseNotes, readWav, writeWav } from '../src/lib/audio'
 
 const base = { notes: parseNotes('60:1, 62:1, 65:1, 64:1'), bpm: 180, startSeconds: 0 }
@@ -63,6 +63,28 @@ describe('manual audio edits', () => {
     expect(second.get(1)).toBe(.2)
     expect(finishDrawDraft(first, first)).toBe(true)
     expect(first.size).toBe(0)
+  })
+  it('interpolates a pointer stroke, clamps amplitude, and skips jumps larger than a draw edit', () => {
+    const draft = new Map<number, number>()
+    expect(paintDrawStroke(draft, undefined, { index: 2, value: -.4 }, 8)).toEqual({ index: 2, value: -.4 })
+    expect(draft).toEqual(new Map([[2, -.4]]))
+
+    const painted = paintDrawStroke(draft, { index: 2, value: -.4 }, { index: 6, value: .4 }, 8)
+    expect(painted).toEqual({ index: 6, value: .4 })
+    expect(draft.get(2)).toBeCloseTo(-.4)
+    expect(draft.get(4)).toBeCloseTo(0)
+    expect(draft.get(6)).toBeCloseTo(.4)
+    expect(draft.has(1)).toBe(false)
+    expect(draft.has(7)).toBe(false)
+
+    expect(paintDrawStroke(draft, painted!, { index: -3, value: 1.8 }, 8)).toEqual({ index: 0, value: 1 })
+    expect(draft.get(0)).toBe(1)
+    expect(draft.get(6)).toBeCloseTo(.4)
+
+    const skipped = new Map([[0, .25]])
+    expect(paintDrawStroke(skipped, { index: 0, value: .25 }, { index: 16385, value: -.5 }, 20000)).toBeNull()
+    expect(skipped).toEqual(new Map([[0, .25]]))
+    expect(paintDrawStroke(new Map(), { index: 0, value: 0 }, { index: 16384, value: 1 }, 20000)?.index).toBe(16384)
   })
   it('measures actual peak and RMS', () => {
     const stats = audioStats(Float32Array.from([.5, -.5, .5, -.5]))
