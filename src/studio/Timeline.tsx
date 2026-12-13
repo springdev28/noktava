@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode
 import { AudioLines, Focus, Maximize2, Pause, Pencil, Play, Repeat2, SkipBack, Square, Volume2, Waves, ZoomIn, ZoomOut, MousePointer2 } from 'lucide-react'
 import { SAMPLE_RATE } from '../lib/audio'
 import { drawnSamples, finishDrawDraft, paintDrawStroke, type DrawPoint, type Selection, type Spectrogram } from '../lib/editor'
-import { buildWavePyramid, clampView, preciseTime, timeTicks, waveRange, zoomView, type WavePyramid } from '../lib/waveform'
+import { buildWavePyramid, clampView, dragSelection, drawAmplitude, nudgeSelection, overviewGrabOffset, pointerTime, preciseTime, timeTicks, waveRange, zoomView, type WavePyramid } from '../lib/waveform'
 import { audioTask } from '../lib/worker-client'
 import type { Asset } from './StudioContext'
 import { time, useBlobUrl } from './shared'
@@ -144,7 +144,10 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     if (audio.currentTime >= duration) seek(0)
     try { await audio.play() } catch { setError('Ses oynatılamadı. Yeniden oynatmayı dene.') }
   }
-  function pointerTime(event: PointerEvent) { const rect = hostRef.current!.getBoundingClientRect(); return Math.round((viewStart + Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * span) * SAMPLE_RATE) / SAMPLE_RATE }
+  function timeAt(event: PointerEvent) {
+    const rect = hostRef.current!.getBoundingClientRect()
+    return pointerTime(viewStart, span, (event.clientX - rect.left) / rect.width)
+  }
   function changeView(nextSpan: number, anchor = cursor >= viewStart && cursor <= viewEnd ? cursor : viewStart + span / 2) { setView(zoomView(viewStart, span, nextSpan, anchor, duration, minSpan)) }
   function zoomSelection() { if (hasSelection) setView(clampView(selection.start - (selection.end - selection.start) * .08, (selection.end - selection.start) * 1.16, duration, minSpan)) }
   function drawPoint(event: PointerEvent) {
@@ -152,8 +155,8 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     if (!drag || !detailed) return
     const rect = hostRef.current!.getBoundingClientRect()
     const painted = paintDrawStroke(draft.current, drag.previous, {
-      index: Math.round(pointerTime(event) * SAMPLE_RATE),
-      value: (MIDDLE - (event.clientY - rect.top)) / HALF / verticalZoom,
+      index: Math.round(timeAt(event) * SAMPLE_RATE),
+      value: drawAmplitude(event.clientY, rect.top, MIDDLE, HALF, verticalZoom),
     }, asset.samples.length)
     if (!painted) return
     drag.previous = painted; setDraftVersion(n => n + 1)
@@ -163,7 +166,7 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     const edge = (event.target as HTMLElement).closest('[data-edge]')?.getAttribute('data-edge') as 'start' | 'end' | undefined
     const kind = edge ?? (tool === 'draw' && detailed && onDraw ? 'draw' : 'select')
     audioRef.current?.pause(); event.currentTarget.setPointerCapture(event.pointerId); event.currentTarget.focus()
-    dragging.current = { x: event.clientX, time: pointerTime(event), kind, anchor: selection }
+    dragging.current = { x: event.clientX, time: timeAt(event), kind, anchor: selection }
     if (kind === 'draw') { draft.current = new Map(); drawPoint(event) }
   }
   function pointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -171,10 +174,8 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
     if (!drag || disabled) return
     if (drag.kind === 'draw') { drawPoint(event); return }
     if (!onSelection || (drag.kind === 'select' && Math.abs(event.clientX - drag.x) < 3)) return
-    const at = pointerTime(event)
-    if (drag.kind === 'start') onSelection({ start: Math.min(at, drag.anchor.end - 1 / SAMPLE_RATE), end: drag.anchor.end })
-    else if (drag.kind === 'end') onSelection({ start: drag.anchor.start, end: Math.max(at, drag.anchor.start + 1 / SAMPLE_RATE) })
-    else onSelection({ start: Math.min(at, drag.time), end: Math.max(at, drag.time) })
+    const at = timeAt(event)
+    if (drag.kind === 'start' || drag.kind === 'end' || drag.kind === 'select') onSelection(dragSelection(drag.kind, at, drag.time, drag.anchor))
   }
   function pointerUp(event: PointerEvent<HTMLDivElement>) {
     const drag = dragging.current
@@ -187,14 +188,14 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
         setDraftVersion(n => n + 1)
       })
     } else if (drag.kind === 'select' && Math.abs(event.clientX - drag.x) < 3) {
-      seek(pointerTime(event)); if (pointSelection && onSelection) onSelection({ start: pointerTime(event), end: pointerTime(event) })
-    } else if (drag.kind === 'select') seek(Math.min(drag.time, pointerTime(event)))
+      seek(timeAt(event)); if (pointSelection && onSelection) onSelection({ start: timeAt(event), end: timeAt(event) })
+    } else if (drag.kind === 'select') seek(Math.min(drag.time, timeAt(event)))
     dragging.current = null
   }
   function moveHandle(edge: 'start' | 'end', key: string, shift: boolean) {
     if (!onSelection || !['ArrowLeft', 'ArrowRight'].includes(key)) return
     const delta = (key === 'ArrowRight' ? 1 : -1) * (shift ? span / 100 : 1 / SAMPLE_RATE)
-    onSelection(edge === 'start' ? { ...selection, start: Math.max(0, Math.min(selection.end - 1 / SAMPLE_RATE, selection.start + delta)) } : { ...selection, end: Math.min(duration, Math.max(selection.start + 1 / SAMPLE_RATE, selection.end + delta)) })
+    onSelection(nudgeSelection(edge, selection, delta, duration))
   }
   useEffect(() => {
     const host = hostRef.current
@@ -212,7 +213,7 @@ export function Timeline({ asset, selection, onSelection, disabled = false, comp
   return <section className="timeline-panel wave-editor" aria-label={t('Ses düzenleyici', 'Audio editor')}>
     <div className="we-heading"><div className="we-tabs" role="group" aria-label={t('Ses görünümü')}><button type="button" className={mode === 'wave' ? 'active' : ''} aria-pressed={mode === 'wave'} onClick={() => setMode('wave')}><AudioLines size={16} />{t('Dalga formu')}</button><button type="button" className={mode === 'spectrum' ? 'active' : ''} aria-pressed={mode === 'spectrum'} onClick={() => { setMode('spectrum'); setTool('select') }}><Waves size={16} />{t('Spektrogram')}</button></div><span className="we-format">48 kHz / {t('Mono', 'Mono')}</span></div>
     <div className="we-overview-label"><strong>{t('Tüm kayıt', 'Entire recording')}</strong><span>{t('Çerçeveyi sürükleyerek gezin.', 'Drag the frame to move through the recording.')} <b>{time(duration)}</b></span></div>
-    <div className="we-overview" role="slider" tabIndex={0} aria-label={t('Görünen zaman aralığı', 'Visible time range')} aria-valuemin={0} aria-valuemax={Math.max(0, duration - span)} aria-valuenow={viewStart} aria-valuetext={`${preciseTime(viewStart)} / ${preciseTime(viewEnd)}`} onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setView(clampView(viewStart + (e.key === 'ArrowLeft' ? -1 : 1) * span / 2, span, duration, minSpan)) } }} onPointerDown={e => { if (e.button !== 0) return; const rect = e.currentTarget.getBoundingClientRect(), at = (e.clientX - rect.left) / rect.width * duration; overviewDrag.current = { offset: at >= viewStart && at <= viewEnd ? at - viewStart : span / 2 }; e.currentTarget.setPointerCapture(e.pointerId); overviewMove(e) }} onPointerMove={overviewMove} onPointerUp={() => { overviewDrag.current = null }} onPointerCancel={() => { overviewDrag.current = null }}><canvas ref={overviewRef} aria-hidden="true" /><div className="we-window" style={{ left: `${viewStart / duration * 100}%`, width: `${span / duration * 100}%` }} /></div>
+    <div className="we-overview" role="slider" tabIndex={0} aria-label={t('Görünen zaman aralığı', 'Visible time range')} aria-valuemin={0} aria-valuemax={Math.max(0, duration - span)} aria-valuenow={viewStart} aria-valuetext={`${preciseTime(viewStart)} / ${preciseTime(viewEnd)}`} onKeyDown={e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setView(clampView(viewStart + (e.key === 'ArrowLeft' ? -1 : 1) * span / 2, span, duration, minSpan)) } }} onPointerDown={e => { if (e.button !== 0) return; const rect = e.currentTarget.getBoundingClientRect(), at = (e.clientX - rect.left) / rect.width * duration; overviewDrag.current = { offset: overviewGrabOffset(at, viewStart, viewEnd, span) }; e.currentTarget.setPointerCapture(e.pointerId); overviewMove(e) }} onPointerMove={overviewMove} onPointerUp={() => { overviewDrag.current = null }} onPointerCancel={() => { overviewDrag.current = null }}><canvas ref={overviewRef} aria-hidden="true" /><div className="we-window" style={{ left: `${viewStart / duration * 100}%`, width: `${span / duration * 100}%` }} /></div>
     <div className="we-zoom"><div className="we-presets"><span>{t('Görünüm', 'View')}</span>{[[duration, t('Tümü', 'All')], [10, '10 s'], [1, '1 s'], [.01, '10 ms']].map(([seconds, label], i) => <button type="button" key={i} className={Math.abs(span - Math.min(duration, Number(seconds))) < 1e-6 ? 'active' : ''} onClick={() => changeView(Number(seconds))}>{label}</button>)}</div><div className="we-zoom-actions"><button type="button" aria-label={t('Uzaklaştır')} title={t('Uzaklaştır')} disabled={span >= duration} onClick={() => changeView(span * 2)}><ZoomOut size={16} /></button><button type="button" aria-label={t('Yakınlaştır')} title={t('Yakınlaştır')} disabled={span <= minSpan} onClick={() => changeView(span / 2)}><ZoomIn size={16} /></button>{onSelection && <button type="button" disabled={!hasSelection} onClick={zoomSelection}><Focus size={15} />{t('Seçime yakınlaş')}</button>}</div></div>
     <div className="we-explainer"><span>{mode === 'wave' ? detailed ? t('Gerçek ses örnekleri. Noktalar tek bir örneği gösterir.', 'Actual audio samples. Each dot is one sample.') : t('Yatay: zaman. Dikey: genlik. Açık alan tepe, koyu alan ortalama seviyeyi (RMS) gösterir.', 'Horizontal: time. Vertical: amplitude. Light fill shows peaks, darker fill shows average level (RMS).') : t('Yatay: zaman. Dikey: frekans. Parlak alanlar daha güçlü frekanslardır.', 'Horizontal: time. Vertical: frequency. Brighter areas show stronger frequencies.')}</span>{mode === 'wave' && <label>{t('Dikey ölçek', 'Vertical scale')}<select aria-label={t('Dikey ölçek', 'Vertical scale')} value={verticalZoom} onChange={e => setVerticalZoom(Number(e.target.value))}>{[1, 2, 4, 8].map(n => <option key={n} value={n}>{n}×</option>)}</select></label>}</div>
     <div className="we-track"><div className="we-axis" aria-hidden="true"><span className="we-axis-title">{mode === 'wave' ? t('GENLİK', 'AMP') : 'Hz'}</span>{[1, .5, 0, -.5, -1].map((value, i) => <span key={i} style={{ top: `${MIDDLE - value * HALF}px` }}>{mode === 'wave' ? `${value > 0 ? '+' : ''}${(value / verticalZoom).toFixed(verticalZoom > 2 ? 3 : 2)}` : ['12k', '6.75k', '3k', '750', '0'][i]}</span>)}</div>

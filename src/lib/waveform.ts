@@ -49,6 +49,33 @@ export function clampView(start: number, span: number, duration: number, minSpan
   const length = Math.min(duration, Math.max(Math.min(minSpan, duration), span))
   return { start: Math.max(0, Math.min(duration - length, start)), span: length }
 }
+
+/** Sample-quantized time under a 0–1 pointer position in the visible window. */
+export function pointerTime(viewStart: number, span: number, fraction: number) {
+  return Math.round((viewStart + Math.max(0, Math.min(1, fraction)) * span) * SAMPLE_RATE) / SAMPLE_RATE
+}
+
+export function dragSelection(kind: 'select' | 'start' | 'end', at: number, origin: number, anchor: { start: number; end: number }) {
+  if (kind === 'start') return { start: Math.min(at, anchor.end - 1 / SAMPLE_RATE), end: anchor.end }
+  if (kind === 'end') return { start: anchor.start, end: Math.max(at, anchor.start + 1 / SAMPLE_RATE) }
+  return { start: Math.min(at, origin), end: Math.max(at, origin) }
+}
+
+export function nudgeSelection(edge: 'start' | 'end', selection: { start: number; end: number }, delta: number, duration: number) {
+  return edge === 'start'
+    ? { ...selection, start: Math.max(0, Math.min(selection.end - 1 / SAMPLE_RATE, selection.start + delta)) }
+    : { ...selection, end: Math.min(duration, Math.max(selection.start + 1 / SAMPLE_RATE, selection.end + delta)) }
+}
+
+/** Grab the visible window from the pointer, or its center when clicking outside it. */
+export function overviewGrabOffset(at: number, viewStart: number, viewEnd: number, span: number) {
+  return at >= viewStart && at <= viewEnd ? at - viewStart : span / 2
+}
+
+/** Pointer Y → amplitude, with vertical zoom applied. paintDrawStroke clamps the result. */
+export function drawAmplitude(clientY: number, top: number, middle: number, half: number, verticalZoom: number) {
+  return (middle - (clientY - top)) / half / verticalZoom
+}
 /** Keep the time beneath the mouse/cursor fixed while changing the visible span. */
 export function zoomView(start: number, span: number, nextSpan: number, anchor: number, duration: number, minSpan = 32 / SAMPLE_RATE) {
   const fraction = Math.max(0, Math.min(1, (anchor - start) / span))

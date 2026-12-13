@@ -96,4 +96,29 @@ describe('note-adaptive encrypted WAV carrier', () => {
     expect(readWav(result.wav).sampleRate).toBe(48000)
     expect(await decryptAudio(result.wav, result.key)).toBe('M')
   })
+  it('inspects native-rate duration and 48 kHz-equivalent sample count separately', () => {
+    const native = writeWav(new Float32Array(44100), 44100)
+    const result = inspectWav(native)
+    expect(result.duration).toBe(1)
+    expect(result.duration).not.toBe(44100 / SAMPLE_RATE)
+    expect(result.sampleCount).toBe(Math.floor(44100 * SAMPLE_RATE / 44100))
+    expect(result.sampleCount).toBe(SAMPLE_RATE)
+  })
+  it('rejects decode of a native-rate WAV instead of silently resampling the carrier', async () => {
+    await expect(decryptAudio(writeWav(new Float32Array(44100), 44100), encoded.key)).rejects.toThrow('48 kHz')
+  })
+  it('rejects an empty message and an offset outside the 60-second header window', async () => {
+    await expect(encryptAudio(source, '   ', settings)).rejects.toThrow('mesajı yaz')
+    await expect(decryptAudio(encoded.wav, encoded.key, { headerOffsetSamples: SAMPLE_RATE * 60 + 1 })).rejects.toThrow('Başlık konumu')
+    await expect(decryptAudio(encoded.wav, encoded.key, { headerOffsetSamples: readWav(encoded.wav).samples.length })).rejects.toThrow('Başlık konumu')
+  })
+  it('accepts a hex key with wrapping whitespace', async () => {
+    const wrapped = `${encoded.key.slice(0, 32)}\n ${encoded.key.slice(32)}`
+    expect(await decryptAudio(encoded.wav, wrapped)).toBe('Şifre 🔐')
+  })
+  it('clamps full-scale PCM16 on write so +1 does not overflow int16', () => {
+    const roundTrip = readWav(writeWav(Float32Array.of(1, -1)))
+    expect(roundTrip.samples[0]).toBeCloseTo(32767 / 32768, 7)
+    expect(roundTrip.samples[1]).toBe(-1)
+  })
 })

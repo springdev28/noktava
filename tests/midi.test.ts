@@ -39,6 +39,24 @@ describe('MIDI import and authenticated note timing', () => {
     const invalid = source.slice(0); new DataView(invalid).setUint16(12, 0x8000)
     expect(() => readMidi(invalid)).toThrow('zamanlama')
   })
+  it('rejects oversized, format-2, empty, and out-of-range MIDI files', () => {
+    const huge = new ArrayBuffer(1024 * 1024 + 1)
+    new DataView(huge).setUint32(0, 0x4d546864)
+    expect(() => readMidi(huge)).toThrow('1 MB')
+
+    const format2 = bytes(score())
+    new DataView(format2).setUint16(8, 2)
+    expect(() => readMidi(format2)).toThrow('format 0 veya 1')
+
+    const empty = new Midi()
+    empty.header.fromJSON({ name: '', ppq: 480, tempos: [{ ticks: 0, bpm: 120 }], timeSignatures: [], keySignatures: [], meta: [] })
+    empty.addTrack()
+    expect(() => readMidi(Uint8Array.from(empty.toArray()).buffer)).toThrow('nota bulunamadı')
+
+    const fast = score()
+    fast.header.fromJSON({ name: 'Fast', ppq: 480, tempos: [{ ticks: 0, bpm: 1000 }], timeSignatures: [], keySignatures: [], meta: [] })
+    expect(() => readMidi(bytes(fast))).toThrow('1–999')
+  })
   it('recovers a message with 320 timed notes using only WAV and key', async () => {
     const settings = getSettings(), message = 'Merhaba, şifreli mesaj!'
     expect(capacity(120 * SAMPLE_RATE, settings)).toBeGreaterThan(new TextEncoder().encode(message).length)

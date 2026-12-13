@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildWavePyramid, clampView, preciseTime, timeTicks, waveformPeaks, waveformPreview, waveRange, zoomView } from '../src/lib/waveform'
+import { buildWavePyramid, clampView, dragSelection, drawAmplitude, nudgeSelection, overviewGrabOffset, pointerTime, preciseTime, timeTicks, waveformPeaks, waveformPreview, waveRange, zoomView } from '../src/lib/waveform'
 import { editSamples } from '../src/lib/editor'
 import { MAX_CARRIER_BYTES, SAMPLE_RATE, writeWav } from '../src/lib/audio'
 
@@ -98,6 +98,11 @@ describe('waveform display and navigation', () => {
     expect(mixed32.min[0]).toBeCloseTo(0, 4)
     expect(mixed32.max[1]).toBeCloseTo(-.125, 4)
 
+    const stereo24 = writePcmWav([Float32Array.of(1, -.5), Float32Array.of(-1, .25)], { bits: 24 })
+    const mixed24 = waveformPreview(stereo24)
+    expect(mixed24.min[0]).toBeCloseTo(0, 4)
+    expect(mixed24.max[1]).toBeCloseTo(-.125, 4)
+
     const native8k = writePcmWav([Float32Array.of(.5, -.5, .25, -.25)], { rate: 8000, bits: 32 })
     expect(waveformPreview(native8k).duration).toBe(4 / 8000)
     expect(waveformPreview(native8k).duration).not.toBe(4 / SAMPLE_RATE)
@@ -181,6 +186,28 @@ describe('waveform display and navigation', () => {
     expect(detail.step).toBeLessThan(.001)
     expect(detail.ticks.every(n => n >= 1.002 - 1e-7 && n <= 1.004 + 1e-7)).toBe(true)
     expect(preciseTime(60.12345, 5)).toBe('01:00.12345')
+  })
+  it('maps pointer position to a sample-quantized time and keeps selection edges at least one sample', () => {
+    expect(pointerTime(1, 1, .5)).toBe(Math.round(1.5 * SAMPLE_RATE) / SAMPLE_RATE)
+    expect(pointerTime(0, 1, -1)).toBe(0)
+    expect(pointerTime(0, 1, 2)).toBe(1)
+    expect(dragSelection('select', .4, .1, { start: 0, end: 1 })).toEqual({ start: .1, end: .4 })
+    expect(dragSelection('start', .9, 0, { start: .2, end: .5 })).toEqual({ start: .5 - 1 / SAMPLE_RATE, end: .5 })
+    expect(dragSelection('end', .1, 0, { start: .2, end: .5 })).toEqual({ start: .2, end: .2 + 1 / SAMPLE_RATE })
+    expect(nudgeSelection('start', { start: .2, end: .5 }, -1 / SAMPLE_RATE, 2).start).toBe(.2 - 1 / SAMPLE_RATE)
+    expect(nudgeSelection('start', { start: .2, end: .5 }, -10, 2).start).toBe(0)
+    expect(nudgeSelection('end', { start: .2, end: .5 }, 10, .6).end).toBe(.6)
+    expect(nudgeSelection('end', { start: .2, end: .5 }, -.4, 2).end).toBe(.2 + 1 / SAMPLE_RATE)
+  })
+  it('grabs the overview window from inside it and centers a click outside it', () => {
+    expect(overviewGrabOffset(12, 10, 20, 10)).toBe(2)
+    expect(overviewGrabOffset(2, 10, 20, 10)).toBe(5)
+    expect(overviewGrabOffset(25, 10, 20, 10)).toBe(5)
+  })
+  it('converts pointer Y to amplitude with vertical zoom and without flipping polarity', () => {
+    expect(drawAmplitude(50, 0, 100, 50, 1)).toBe(1)
+    expect(drawAmplitude(150, 0, 100, 50, 1)).toBe(-1)
+    expect(drawAmplitude(75, 0, 100, 50, 2)).toBe(.25)
   })
 })
 describe('direct sample drawing', () => {

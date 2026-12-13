@@ -61,5 +61,8 @@ describe('local MP3 import', () => {
 
     installDecoder({ channels: [Float32Array.of(.1, Number.NaN)] })
     await expect(importMp3(mp3())).rejects.toThrow('geçersiz örnekler')
+
+    installDecoder({ channels: [Float32Array.of(.1, Number.POSITIVE_INFINITY)] })
+    await expect(importMp3(mp3())).rejects.toThrow('geçersiz örnekler')
   })
 })

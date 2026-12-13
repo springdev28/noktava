@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { legacyFixture } from './fixtures/legacy'
-import { audioStats, drawnSamples, editSamples, finishDrawDraft, keyToHex, paintDrawStroke, spectrum, spectrogram } from '../src/lib/editor'
+import { audioStats, drawnSamples, editSamples, finishDrawDraft, keyToHex, loadEditorAudio, paintDrawStroke, spectrum, spectrogram } from '../src/lib/editor'
 import { SAMPLE_RATE, capacity, decodeCarrier, decryptAudio, encryptAudio, headerSize, inspectCarrier, parseNotes, readWav, writeWav } from '../src/lib/audio'
 
 const base = { notes: parseNotes('60:1, 62:1, 65:1, 64:1'), bpm: 180, startSeconds: 0 }
@@ -39,6 +39,9 @@ describe('manual audio edits', () => {
   })
   it('rejects invalid and zero-length regions', () => {
     for (const range of [{ start: -1, end: 1 }, { start: 0, end: 0 }, { start: NaN, end: 1 }, { start: 0, end: 5 }]) expect(() => editSamples(input, { kind: 'silence', ...range })).toThrow()
+    expect(() => editSamples(input, { kind: 'gain', gainDb: 25, ...selection })).toThrow('Kazanç')
+    expect(() => editSamples(input, { kind: 'gain', gainDb: Number.NaN, ...selection })).toThrow('Kazanç')
+    expect(() => editSamples(input, { kind: 'unknown' as 'silence', ...selection })).toThrow('Bilinmeyen')
   })
   it('replaces only the drawn samples and leaves untouched samples intact', () => {
     const original = input.slice()
@@ -105,6 +108,10 @@ describe('frequency inspection', () => {
     expect(result.values).toHaveLength(result.columns * result.bins)
     expect(result.values.every(n => Number.isFinite(n) && n <= -90)).toBe(true)
   })
+  it('rejects FFT sizes that are not a power of two in 16–8192', () => {
+    const signal = new Float32Array(32)
+    for (const size of [15, 1000, 8193]) expect(() => spectrum(signal, 0, size)).toThrow('FFT')
+  })
 })
 
 describe('encrypted settings and decoder controls', () => {
@@ -160,7 +167,19 @@ describe('encrypted settings and decoder controls', () => {
     const base64 = btoa(String.fromCharCode(...Uint8Array.from(key.match(/../g)!, n => parseInt(n, 16))))
     expect(keyToHex(base64, 'base64')).toBe(key)
     expect(keyToHex(key.toUpperCase(), 'hex')).toBe(key)
+    expect(keyToHex(`${key.slice(0, 32)} ${key.slice(32)}`, 'hex')).toBe(key)
     expect(() => keyToHex('YWJj', 'base64')).toThrow()
     expect(() => keyToHex('z'.repeat(64), 'hex')).toThrow()
+  })
+})
+
+describe('studio load resampling', () => {
+  it('resamples native-rate WAV to 48 kHz for editing while keeping the source rate', () => {
+    const native = Float32Array.from({ length: 441 }, (_, i) => (i % 2 ? -.25 : .5))
+    const loaded = loadEditorAudio(writeWav(native, 44100))
+    expect(loaded.sourceRate).toBe(44100)
+    expect(loaded.samples.length).toBe(Math.floor(native.length * SAMPLE_RATE / 44100))
+    expect(loaded.samples).not.toHaveLength(native.length)
+    expect(loadEditorAudio(writeWav(native)).samples).toEqual(native)
   })
 })
