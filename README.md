@@ -37,7 +37,7 @@ The [Figma file](https://www.figma.com/design/CLb4yxWNUk33Qe5yxZ93BQ) contains t
 | `/decode` | Message decoding and file inspection |
 | `/guide` | Usage guide |
 
-The panel keeps encryption, decoding and audio editing one click apart. Internal navigation and browser back/forward preserve the in-memory working audio. Refreshing or closing the page clears the session. The included `public/.htaccess` configures Hostinger's static hosting to serve `index.html` for application routes. Vite's development and preview servers already do this. The old `/#workspace` address opens `/studio`.
+The panel keeps encryption, decoding and audio editing one click apart. Internal navigation and browser back/forward preserve the in-memory working audio. Refreshing or closing the page clears the session. The included `public/.htaccess` configures Hostinger's static hosting to serve `index.html` for application routes. Vite's development and preview servers already do this. The old `/#workspace` address opens `/studio`. See [control panel, session and receiver waveform](docs/control-panel.md) for routes, worker jobs and the native-rate preview vs 48 kHz decrypt contract.
 
 The centered homepage includes the rotating sculpture, an orange wordmark period, an entry button and a link to the usage guide.
 
@@ -65,9 +65,10 @@ New exports use NKTV v4. Notes, exact timing, message length and decoding settin
 
 ## Decoding
 
-- Encrypted WAV input and a single key field that accepts Hex or Base64.
-- A read-only waveform shows the uploaded WAV before the key is entered.
-- Manual header offset in samples for carriers with an added prefix. This cannot reconstruct deleted or re-encoded data and never bypasses authentication.
+- Encrypted WAV input (60 MiB) and a single key field that accepts Hex or Base64. The UI converts Base64 to 64 hex characters before decrypt.
+- A read-only waveform is drawn from the uploaded file **before** the key is entered. Preview uses `readWav` at the file's native sample rate and fail-closes if the WAV cannot be parsed. Decrypt still requires the original 48 kHz noktava export; a preview that draws is not proof the carrier will open.
+- **Verify in decoder** on the encrypt success card copies the exported WAV and key into the decoder without a download.
+- Manual header offset in samples at 48 kHz for carriers with an added prefix. This cannot reconstruct deleted or re-encoded data and never bypasses authentication.
 - Verified plaintext display, clipboard copy and TXT export.
 
 ## Limits
@@ -85,5 +86,7 @@ No server, account, analytics or third-party font requests are used. Keys and se
 ## Implementation
 
 React, TypeScript, Vite, Web Crypto, Web Workers, Canvas 2D and local fonts. No API credentials are required. Deployment publishes the built `dist/` directory; source code, tests and local session files are excluded.
+
+Developer notes: [control panel](docs/control-panel.md), [protocol](docs/protocol.md), [brand](docs/design/brand.md).
 
 The [project brief](https://docs.google.com/document/d/1PDQVUpXmfDefXpSFndYF8YgIKCNy5UxySh5_5KZCpQ0/edit) guided the mathematical method. The binary formats are specific to this application.
