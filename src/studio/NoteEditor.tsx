@@ -2,10 +2,9 @@ import { useRef, useState } from 'react'
 import { HelpCircle, Music2, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { type Note } from '../lib/audio'
-import { readMidi, type MidiScore } from '../lib/midi'
+import { noteName, preferredMidiTrack, readMidi, type MidiScore } from '../lib/midi'
 import { useStudio } from './StudioContext'
-const names = { tr: ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'], en: ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'] }
-export const noteName = (midi: number, language: 'tr' | 'en' = 'tr') => `${names[language][midi % 12]}${Math.floor(midi / 12) - 1}`
+export { noteName }
 export function NoteEditor({ disabled = false }: { disabled?: boolean }) {
   const { t, language } = useI18n()
   const { settings, setSettings, busy, midiScore, setMidiScore, midiTrack, setMidiTrack, midiHelpSeen, setMidiHelpSeen } = useStudio()
@@ -27,7 +26,7 @@ export function NoteEditor({ disabled = false }: { disabled?: boolean }) {
   }
   async function loadMidi(file: File) {
     setLoading(true); setError('')
-    try { const score = readMidi(await file.arrayBuffer(), file.name); setMidiScore(score); useTrack(score, Math.max(0, score.tracks.findIndex(track => !track.percussion))); setMode('midi') }
+    try { const score = readMidi(await file.arrayBuffer(), file.name); setMidiScore(score); useTrack(score, preferredMidiTrack(score)); setMode('midi') }
     catch (e) { setError((e as Error).message) }
     finally { setLoading(false) }
   }

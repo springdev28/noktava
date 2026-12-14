@@ -1,6 +1,13 @@
 import { AudioError, MAX_FILE_BYTES, SAMPLE_RATE } from './audio'
 import { packAudio, type EditorAudio } from './editor'
 
+/** Studio source picker: MP3 is decoded in-page; WAV goes through the audio worker. */
+export function studioAudioKind(name: string): 'mp3' | 'wav' {
+  if (/\.mp3$/i.test(name)) return 'mp3'
+  if (/\.wav$/i.test(name)) return 'wav'
+  throw new AudioError('MP3 veya WAV dosyası seç.')
+}
+
 /** MP3 is decoded locally, then downmixed into the same 48 kHz working format. */
 export async function importMp3(file: File): Promise<EditorAudio> {
   if (file.size > MAX_FILE_BYTES) throw new AudioError('Dosya en fazla 50 MB olabilir.')

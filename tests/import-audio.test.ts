@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES, SAMPLE_RATE } from '../src/lib/audio'
-import { importMp3 } from '../src/lib/import-audio'
+import { importMp3, studioAudioKind } from '../src/lib/import-audio'
 
 type Decoded = { channels: Float32Array[]; sampleRate?: number; duration?: number }
 
@@ -64,5 +64,18 @@ describe('local MP3 import', () => {
 
     installDecoder({ channels: [Float32Array.of(.1, Number.POSITIVE_INFINITY)] })
     await expect(importMp3(mp3())).rejects.toThrow('geçersiz örnekler')
+
+    installDecoder({ channels: [Float32Array.of(.1)], duration: 600 })
+    await expect(importMp3(mp3())).resolves.toMatchObject({ sourceRate: SAMPLE_RATE })
+
+    installDecoder({ channels: [Float32Array.of(.25)], sampleRate: 44100 })
+    expect((await importMp3(mp3())).sourceRate).toBe(SAMPLE_RATE)
+  })
+  it('routes studio uploads by file extension and rejects other types before decode', () => {
+    expect(studioAudioKind('Clip.MP3')).toBe('mp3')
+    expect(studioAudioKind('take.WAV')).toBe('wav')
+    expect(studioAudioKind('mixed.wav.mp3')).toBe('mp3')
+    expect(() => studioAudioKind('clip.aiff')).toThrow('MP3 veya WAV')
+    expect(() => studioAudioKind('clip.mp3.bak')).toThrow('MP3 veya WAV')
   })
 })

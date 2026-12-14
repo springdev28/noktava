@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { legacyFixture } from './fixtures/legacy'
-import { audioStats, drawnSamples, editSamples, finishDrawDraft, keyToHex, loadEditorAudio, paintDrawStroke, spectrum, spectrogram } from '../src/lib/editor'
+import { audioStats, decodeKeyHex, drawnSamples, editSamples, finishDrawDraft, keyToHex, loadEditorAudio, paintDrawStroke, spectrum, spectrogram } from '../src/lib/editor'
 import { SAMPLE_RATE, capacity, decodeCarrier, decryptAudio, encryptAudio, headerSize, inspectCarrier, parseNotes, readWav, writeWav } from '../src/lib/audio'
 
 const base = { notes: parseNotes('60:1, 62:1, 65:1, 64:1'), bpm: 180, startSeconds: 0 }
@@ -93,6 +93,10 @@ describe('manual audio edits', () => {
     const stats = audioStats(Float32Array.from([.5, -.5, .5, -.5]))
     expect(stats.peak).toBe(.5); expect(stats.rms).toBe(.5); expect(stats.clippedSamples).toBe(0)
   })
+  it('counts clipped samples at the 0.9999 display threshold', () => {
+    expect(audioStats(Float32Array.of(.999)).clippedSamples).toBe(0)
+    expect(audioStats(Float32Array.of(1, -1, .5)).clippedSamples).toBe(2)
+  })
 })
 
 describe('frequency inspection', () => {
@@ -170,6 +174,15 @@ describe('encrypted settings and decoder controls', () => {
     expect(keyToHex(`${key.slice(0, 32)} ${key.slice(32)}`, 'hex')).toBe(key)
     expect(() => keyToHex('YWJj', 'base64')).toThrow()
     expect(() => keyToHex('z'.repeat(64), 'hex')).toThrow()
+  })
+  it('detects hex vs Base64 on decode-page key paste, including wrapping whitespace', () => {
+    const key = '0123456789abcdef'.repeat(4)
+    const base64 = btoa(String.fromCharCode(...Uint8Array.from(key.match(/../g)!, n => parseInt(n, 16))))
+    expect(decodeKeyHex(`\n ${key.slice(0, 32)}\n${key.slice(32)} `)).toBe(key)
+    expect(decodeKeyHex(key.toUpperCase())).toBe(key)
+    expect(decodeKeyHex(base64)).toBe(key)
+    expect(() => decodeKeyHex('not-a-key')).toThrow()
+    expect(() => decodeKeyHex(key.slice(0, 63))).toThrow()
   })
 })
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Midi } from '@tonejs/midi'
-import { readMidi } from '../src/lib/midi'
+import { noteName, preferredMidiTrack, readMidi } from '../src/lib/midi'
 import { capacity, decodeCarrier, decryptAudio, encryptAudio, inspectCarrier, SAMPLE_RATE, writeWav, type Settings } from '../src/lib/audio'
 import { editSamples } from '../src/lib/editor'
 
@@ -56,6 +56,33 @@ describe('MIDI import and authenticated note timing', () => {
     const fast = score()
     fast.header.fromJSON({ name: 'Fast', ppq: 480, tempos: [{ ticks: 0, bpm: 1000 }], timeSignatures: [], keySignatures: [], meta: [] })
     expect(() => readMidi(bytes(fast))).toThrow('1–999')
+
+    const tooMany = bytes(score())
+    new DataView(tooMany).setUint16(10, 129)
+    expect(() => readMidi(tooMany)).toThrow('128 kanal')
+
+    const long = new Midi()
+    long.header.fromJSON({ name: '', ppq: 480, tempos: [{ ticks: 0, bpm: 120 }], timeSignatures: [], keySignatures: [], meta: [] })
+    long.addTrack().addNote({ midi: 60, ticks: 0, durationTicks: 601 * 960, velocity: .7 })
+    expect(() => readMidi(bytes(long))).toThrow('10 dakika')
+  })
+  it('flags channel-9 percussion and prefers the first pitched track for encryption', () => {
+    const midi = new Midi()
+    midi.header.fromJSON({ name: '', ppq: 480, tempos: [{ ticks: 0, bpm: 120 }], timeSignatures: [], keySignatures: [], meta: [] })
+    const drums = midi.addTrack()
+    drums.channel = 9
+    drums.addNote({ midi: 36, ticks: 0, durationTicks: 240, velocity: 1 })
+    const piano = midi.addTrack()
+    piano.channel = 0
+    piano.addNote({ midi: 60, ticks: 0, durationTicks: 240, velocity: .7 })
+    const parsed = readMidi(bytes(midi))
+    expect(parsed.tracks[0].percussion).toBe(true)
+    expect(parsed.tracks[1].percussion).toBe(false)
+    expect(preferredMidiTrack(parsed)).toBe(1)
+    expect(preferredMidiTrack({ name: '', bpm: 120, tempoChanges: 1, tracks: parsed.tracks.slice(0, 1) })).toBe(0)
+    expect(noteName(60)).toBe('Do4')
+    expect(noteName(69, 'en')).toBe('A4')
+    expect(noteName(0, 'en')).toBe('C-1')
   })
   it('recovers a message with 320 timed notes using only WAV and key', async () => {
     const settings = getSettings(), message = 'Merhaba, şifreli mesaj!'
@@ -109,6 +136,7 @@ describe('clipboard editing', () => {
   })
   it('rejects invalid clipboard samples and duration overflow', () => {
     expect(() => editSamples(Float32Array.of(0), { kind: 'paste', start: 0, end: 0, clipboard: Float32Array.of(NaN) })).toThrow()
+    expect(() => editSamples(Float32Array.of(0), { kind: 'paste', start: 0, end: 0, clipboard: Float32Array.of(1.01) })).toThrow()
     expect(() => editSamples(new Float32Array(SAMPLE_RATE * 600), { kind: 'paste', start: 0, end: 0, clipboard: Float32Array.of(0) })).toThrow('10 dakika')
   })
 })

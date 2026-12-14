@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { BLOCK_SIZE, DEFAULT_NOTES, SAMPLE_RATE, capacity, decryptAudio, encryptAudio, inspectWav, makeDemo, parseNotes, quadraticWeights, readWav, writeWav, type Encoded } from '../src/lib/audio'
+import { BLOCK_SIZE, DEFAULT_NOTES, SAMPLE_RATE, capacity, decryptAudio, encryptAudio, inspectWav, makeDemo, parseNotes, quadraticWeights, readWav, resample, writeWav, type Encoded } from '../src/lib/audio'
 
 const settings = { notes: parseNotes(DEFAULT_NOTES), bpm: 120, startSeconds: 0 }
 let source: ArrayBuffer
@@ -120,5 +120,15 @@ describe('note-adaptive encrypted WAV carrier', () => {
     const roundTrip = readWav(writeWav(Float32Array.of(1, -1)))
     expect(roundTrip.samples[0]).toBeCloseTo(32767 / 32768, 7)
     expect(roundTrip.samples[1]).toBe(-1)
+  })
+  it('linearly interpolates when resampling up to 48 kHz and leaves 48 kHz samples unchanged', () => {
+    const up = resample({ samples: Float32Array.of(0, 1), sampleRate: 24_000 })
+    expect(up).toHaveLength(4)
+    expect(up[0]).toBe(0)
+    expect(up[1]).toBeCloseTo(.5)
+    expect(up[2]).toBe(1)
+    expect(up[3]).toBe(1)
+    const same = Float32Array.of(.25, -.5)
+    expect(resample({ samples: same, sampleRate: SAMPLE_RATE })).toBe(same)
   })
 })

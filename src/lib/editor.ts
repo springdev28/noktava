@@ -152,3 +152,9 @@ export function keyToHex(input: string, format: 'hex' | 'base64') {
     return Array.from(bytes, char => char.charCodeAt(0).toString(16).padStart(2, '0')).join('')
   } catch { throw new AudioError('Base64 anahtar tam olarak 32 bayt içermeli.') }
 }
+
+/** Decode-page key paste: hex if it looks like 64 hex chars, otherwise Base64. */
+export function decodeKeyHex(input: string) {
+  const clean = input.replace(/\s/g, '')
+  return keyToHex(clean, /^[\da-f]{64}$/i.test(clean) ? 'hex' : 'base64')
+}

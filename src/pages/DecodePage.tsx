@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { CheckCheck, SlidersHorizontal, UnlockKeyhole } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { MAX_CARRIER_BYTES, SAMPLE_RATE } from '../lib/audio'
-import { keyToHex } from '../lib/editor'
+import { decodeKeyHex } from '../lib/editor'
 import { audioTask } from '../lib/worker-client'
 import { useStudio } from '../studio/StudioContext'
 import { AudioFilePicker } from '../studio/AudioFilePicker'
@@ -27,10 +27,9 @@ export function DecodePage() {
   async function decrypt(event: FormEvent) {
     event.preventDefault()
     if (!file || !key.trim() || busy) return
-    const clean = key.replace(/\s/g, '')
     let hex: string
     try {
-      hex = keyToHex(clean, /^[\da-f]{64}$/i.test(clean) ? 'hex' : 'base64')
+      hex = decodeKeyHex(key)
     } catch {
       setError('Anahtar geçersiz. Göndericinin paylaştığı anahtarın tamamını yapıştır.')
       return

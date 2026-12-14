@@ -4,6 +4,20 @@ import { AudioError, type Note } from './audio'
 export type MidiTrack = { name: string; channel: number; percussion: boolean; notes: Note[] }
 export type MidiScore = { name: string; bpm: number; tempoChanges: number; tracks: MidiTrack[] }
 
+const pitchNames = {
+  tr: ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'],
+  en: ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'],
+}
+
+export const noteName = (midi: number, language: 'tr' | 'en' = 'tr') =>
+  `${pitchNames[language][midi % 12]}${Math.floor(midi / 12) - 1}`
+
+/** Note editor: skip a leading drum track so encryption uses pitched notes. */
+export function preferredMidiTrack(score: MidiScore) {
+  const index = score.tracks.findIndex(track => !track.percussion)
+  return index < 0 ? 0 : index
+}
+
 export function readMidi(buffer: ArrayBuffer, name = ''): MidiScore {
   if (buffer.byteLength > 1024 * 1024) throw new AudioError('MIDI dosyası en fazla 1 MB olabilir.')
   const view = new DataView(buffer)

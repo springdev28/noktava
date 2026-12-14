@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useRef, useState, type ReactNod
 import { DEFAULT_NOTES, MAX_FILE_BYTES, SAMPLE_RATE, parseNotes, type Settings } from '../lib/audio'
 import { audioTask } from '../lib/worker-client'
 import type { AudioStats, EditCommand, EditorAudio, Selection } from '../lib/editor'
-import { importMp3 } from '../lib/import-audio'
+import { importMp3, studioAudioKind } from '../lib/import-audio'
 import type { MidiScore } from '../lib/midi'
 
 export type Asset = { id: number; name: string; samples: Float32Array; blob: Blob; stats: AudioStats; sourceRate: number }
@@ -39,8 +39,11 @@ function useStudioState() {
     busyRef.current = true; setBusy(file ? 'Ses dosyası hazırlanıyor…' : 'Örnek melodi hazırlanıyor…'); setError('')
     try {
       if (file && file.size > MAX_FILE_BYTES) throw new Error('Dosya en fazla 50 MB olabilir.')
-      if (file && !/\.(mp3|wav)$/i.test(file.name)) throw new Error('MP3 veya WAV dosyası seç.')
-      const result = file && /\.mp3$/i.test(file.name) ? await importMp3(file) : await audioTask<EditorAudio>(file ? 'load' : 'editor-demo', file ? { buffer: await file.arrayBuffer() } : {})
+      const result = !file
+        ? await audioTask<EditorAudio>('editor-demo', {})
+        : studioAudioKind(file.name) === 'mp3'
+          ? await importMp3(file)
+          : await audioTask<EditorAudio>('load', { buffer: await file.arrayBuffer() })
       const next = makeAsset(result, file?.name ?? 'noktava-melodi.wav')
       replace(next); setLog([file ? `${file.name} içe aktarıldı` : '90 saniyelik örnek melodi açıldı'])
     } catch (e) { setError((e as Error).message) }
