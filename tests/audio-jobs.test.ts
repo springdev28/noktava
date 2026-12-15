@@ -69,4 +69,27 @@ describe('audio worker jobs', () => {
     await expect(runAudioJob({ operation: 'encrypt', buffer: writeWav(new Float32Array(SAMPLE_RATE * 48)), message: '', settings })).rejects.toThrow('mesajı yaz')
     await expect(runAudioJob({ operation: 'decrypt', buffer: writeWav(new Float32Array(44100), 44100), key: 'ab'.repeat(32) })).rejects.toThrow('48 kHz')
   })
+  it('builds the encode-page sample WAV at native 48 kHz with a finite inspection', async () => {
+    const result = await runAudioJob({ operation: 'demo' }) as { wav: ArrayBuffer; inspection: { duration: number; sampleCount: number; waveform: number[] } }
+    expect(readWav(result.wav).sampleRate).toBe(SAMPLE_RATE)
+    expect(result.inspection.duration).toBe(90)
+    expect(result.inspection.sampleCount).toBe(SAMPLE_RATE * 90)
+    expect(result.inspection.waveform).toHaveLength(80)
+    expect(result.inspection.waveform.every(n => Number.isFinite(n) && n >= 0 && n <= 1)).toBe(true)
+  })
+  it('returns a transferable spectrogram for the comparison view', async () => {
+    const samples = Float32Array.from({ length: 2048 }, (_, i) => Math.sin(2 * Math.PI * 20 * i / 1024))
+    const result = await runAudioJob({
+      operation: 'spectrum',
+      samples,
+      start: 0,
+      end: 2048 / SAMPLE_RATE,
+      maxHz: 12_000,
+    }) as { values: Float32Array; columns: number; bins: number; maxHz: number }
+    expect(result.columns).toBe(320)
+    expect(result.bins).toBe(128)
+    expect(result.maxHz).toBe(12_000)
+    expect(result.values).toHaveLength(320 * 128)
+    expect(result.values.every(n => Number.isFinite(n))).toBe(true)
+  })
 })

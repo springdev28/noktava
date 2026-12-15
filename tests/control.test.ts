@@ -106,6 +106,31 @@ describe('encrypted in-audio control packets', () => {
     expect(info).toMatchObject({ version: 4, locked: true, authenticated: false, controlEncrypted: true })
     for (const field of ['notes', 'bpm', 'step', 'harmonic', 'pattern', 'startSeconds', 'endSeconds', 'ciphertextBytes', 'ciphertextHex']) expect(info).not.toHaveProperty(field)
   })
+  it('stays locked after a header offset and still withholds notes from a prefixed carrier', () => {
+    const samples = pcm(encoded.wav)
+    const shift = 1024
+    const prefixed = new Float32Array(samples.length + shift)
+    prefixed.set(samples, shift)
+    const info = inspectCarrier(writeWav(prefixed), { headerOffsetSamples: shift })
+    expect(info).toMatchObject({ version: 4, locked: true, authenticated: false, controlEncrypted: true, headerOffsetSamples: shift })
+    expect(info).not.toHaveProperty('notes')
+    expect(info).not.toHaveProperty('bpm')
+    expect(() => inspectCarrier(writeWav(prefixed))).toThrow()
+  })
+  it('rejects a looping score that would visit more than a million note placements', () => {
+    const dense = {
+      notes: Array.from({ length: 900 }, () => ({
+        midi: 60,
+        duration: 1,
+        startSeconds: 0,
+        durationSeconds: 2048 / SAMPLE_RATE,
+      })),
+      bpm: 120,
+      startSeconds: 0,
+      timing: 'loop' as const,
+    }
+    expect(() => capacity(SAMPLE_RATE * 48, dense)).toThrow('çok yoğun')
+  })
   it('posts only verified plaintext from the decode worker, never authenticated control details', async () => {
     const decoded = await decodeCarrier(encoded.wav, encoded.key)
     const reply = decryptReply(decoded)

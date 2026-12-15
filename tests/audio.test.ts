@@ -10,6 +10,24 @@ beforeAll(async () => {
   encoded = await encryptAudio(source, 'Şifre 🔐', settings)
 }, 20_000)
 
+/** Minimal 16-bit stereo PCM WAV so downmix happens before encryption. */
+function writeStereoWav(left: Float32Array, right: Float32Array) {
+  const frames = left.length
+  const buffer = new ArrayBuffer(44 + frames * 4)
+  const view = new DataView(buffer)
+  const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+  label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+  label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true)
+  view.setUint16(22, 2, true); view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 4, true)
+  view.setUint16(32, 4, true); view.setUint16(34, 16, true); label(36, 'data')
+  view.setUint32(40, frames * 4, true)
+  for (let i = 0; i < frames; i++) {
+    view.setInt16(44 + i * 4, Math.max(-32768, Math.min(32767, Math.round(left[i] * 32768))), true)
+    view.setInt16(46 + i * 4, Math.max(-32768, Math.min(32767, Math.round(right[i] * 32768))), true)
+  }
+  return buffer
+}
+
 /** Flip a fixed-header bit in the actual PCM carrier, without changing its structure. */
 function flipHeaderBit(wav: ArrayBuffer, block: number) {
   const { samples } = readWav(wav)
@@ -83,6 +101,28 @@ describe('note-adaptive encrypted WAV carrier', () => {
     new DataView(corrupt).setUint32(40, 0xffffffff, true)
     expect(() => readWav(corrupt)).toThrow('eksik')
     expect(() => readWav(new ArrayBuffer(44))).toThrow('WAV')
+  })
+  it('downmixes stereo PCM before encryption and rejects more than two channels', async () => {
+    const frames = SAMPLE_RATE * 48
+    const left = new Float32Array(frames).fill(.5)
+    const right = new Float32Array(frames).fill(-.25)
+    const stereo = writeStereoWav(left, right)
+    expect(readWav(stereo).samples[0]).toBeCloseTo(.125)
+    const result = await encryptAudio(stereo, 'Stereo', settings)
+    expect(await decryptAudio(result.wav, result.key)).toBe('Stereo')
+
+    const triple = stereo.slice(0)
+    const view = new DataView(triple)
+    view.setUint16(22, 3, true)
+    view.setUint16(32, 6, true)
+    view.setUint32(28, SAMPLE_RATE * 6, true)
+    expect(() => readWav(triple)).toThrow('mono/stereo')
+  })
+  it('rejects non-integer, negative, and longer-than-10-minute capacity queries', () => {
+    expect(() => capacity(-1, settings)).toThrow('Geçersiz ses uzunluğu')
+    expect(() => capacity(1.5, settings)).toThrow('Geçersiz ses uzunluğu')
+    expect(() => capacity(SAMPLE_RATE * 600 + 1, settings)).toThrow('Geçersiz ses uzunluğu')
+    expect(capacity(SAMPLE_RATE * 600, settings)).toBeGreaterThan(0)
   })
   it('inspects duration and handles silent waveforms without NaN', () => {
     const result = inspectWav(writeWav(new Float32Array(SAMPLE_RATE)))
