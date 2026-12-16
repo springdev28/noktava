@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { legacyFixture } from './fixtures/legacy'
-import { audioStats, decodeKeyHex, drawnSamples, editSamples, finishDrawDraft, keyToHex, loadEditorAudio, paintDrawStroke, spectrum, spectrogram } from '../src/lib/editor'
+import { audioStats, decodeKeyHex, drawnSamples, editSamples, finishDrawDraft, historyLimit, keyToHex, loadEditorAudio, paintDrawStroke, selectionAfterEdit, spectrum, spectrogram } from '../src/lib/editor'
 import { SAMPLE_RATE, capacity, decodeCarrier, decryptAudio, encryptAudio, headerSize, inspectCarrier, parseNotes, readWav, writeWav } from '../src/lib/audio'
 
 const base = { notes: parseNotes('60:1, 62:1, 65:1, 64:1'), bpm: 180, startSeconds: 0 }
@@ -115,6 +115,28 @@ describe('frequency inspection', () => {
   it('rejects FFT sizes that are not a power of two in 16–8192', () => {
     const signal = new Float32Array(32)
     for (const size of [15, 1000, 8193]) expect(() => spectrum(signal, 0, size)).toThrow('FFT')
+    expect(spectrum(signal, 0, 16)).toHaveLength(8)
+    expect(spectrum(new Float32Array(8192), 0, 8192)).toHaveLength(4096)
+  })
+})
+
+describe('studio edit selection and history bounds', () => {
+  it('places the selection on the changed region after structural edits', () => {
+    const range = { start: 1, end: 3 }
+    expect(selectionAfterEdit('cut', range, SAMPLE_RATE * 5, SAMPLE_RATE * 3)).toEqual({ start: 1, end: 1 })
+    expect(selectionAfterEdit('cut', { start: 4, end: 5 }, SAMPLE_RATE * 5, SAMPLE_RATE * 4)).toEqual({ start: 4, end: 4 })
+    expect(selectionAfterEdit('paste', { start: 2, end: 2 }, SAMPLE_RATE, SAMPLE_RATE * 3)).toEqual({ start: 2, end: 4 })
+    expect(selectionAfterEdit('duplicate', range, SAMPLE_RATE * 5, SAMPLE_RATE * 7)).toEqual({ start: 3, end: 5 })
+    expect(selectionAfterEdit('trim', range, SAMPLE_RATE * 5, SAMPLE_RATE * 2)).toEqual({ start: 0, end: 2 })
+    expect(selectionAfterEdit('silence', range, SAMPLE_RATE, SAMPLE_RATE)).toBeNull()
+    expect(selectionAfterEdit('draw', range, SAMPLE_RATE, SAMPLE_RATE)).toBeNull()
+  })
+  it('caps undo snapshots at eight, then one when each buffer is large', () => {
+    expect(historyLimit(0)).toBe(8)
+    expect(historyLimit(8 * 1024 * 1024)).toBe(8)
+    expect(historyLimit(16 * 1024 * 1024)).toBe(4)
+    expect(historyLimit(64 * 1024 * 1024)).toBe(1)
+    expect(historyLimit(128 * 1024 * 1024)).toBe(1)
   })
 })
 

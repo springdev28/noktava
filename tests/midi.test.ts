@@ -125,6 +125,15 @@ describe('MIDI import and authenticated note timing', () => {
     settings.notes = [{ midi: 60, startSeconds: 10, durationSeconds: .001, duration: .01 }]
     expect(capacity(120 * SAMPLE_RATE, settings)).toBe(0)
   })
+  it('does not fabricate capacity for pitches whose embedding band is out of range', () => {
+    const timed = (midi: number): Settings => ({
+      notes: Array.from({ length: 200 }, (_, i) => ({ midi, duration: 1, startSeconds: 10 + i * .4, durationSeconds: .35 })),
+      bpm: 120, startSeconds: 0, timing: 'timeline',
+    })
+    expect(capacity(120 * SAMPLE_RATE, timed(0))).toBe(0)
+    expect(capacity(120 * SAMPLE_RATE, timed(127))).toBe(0)
+    expect(capacity(120 * SAMPLE_RATE, timed(60))).toBeGreaterThan(0)
+  })
 })
 describe('clipboard editing', () => {
   it('inserts at the cursor and duplicates the selection without changing its source', () => {

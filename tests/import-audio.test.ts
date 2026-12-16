@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MAX_FILE_BYTES, SAMPLE_RATE } from '../src/lib/audio'
-import { importMp3, studioAudioKind } from '../src/lib/import-audio'
+import { encodedWavName, importMp3, studioAudioKind } from '../src/lib/import-audio'
 
 type Decoded = { channels: Float32Array[]; sampleRate?: number; duration?: number }
 
@@ -77,5 +77,11 @@ describe('local MP3 import', () => {
     expect(studioAudioKind('mixed.wav.mp3')).toBe('mp3')
     expect(() => studioAudioKind('clip.aiff')).toThrow('MP3 veya WAV')
     expect(() => studioAudioKind('clip.mp3.bak')).toThrow('MP3 veya WAV')
+  })
+  it('names the encrypted WAV from MP3 or mixed-case sources', () => {
+    expect(encodedWavName('Clip.MP3')).toBe('Clip-noktava.wav')
+    expect(encodedWavName('take.WAV')).toBe('take-noktava.wav')
+    expect(encodedWavName('mixed.wav.mp3')).toBe('mixed.wav-noktava.wav')
+    expect(encodedWavName('song')).toBe('song-noktava.wav')
   })
 })

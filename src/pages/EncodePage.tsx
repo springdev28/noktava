@@ -3,6 +3,7 @@ import { ArrowRight, CheckCheck, KeyRound, LockKeyhole } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
 import { capacity, SAMPLE_RATE, type Encoded } from '../lib/audio'
 import type { AudioStats } from '../lib/editor'
+import { encodedWavName } from '../lib/import-audio'
 import { audioTask } from '../lib/worker-client'
 import { Link } from '../lib/router'
 import { useStudio, type Asset } from '../studio/StudioContext'
@@ -47,7 +48,7 @@ export function EncodePage() {
       })
       if (request !== requestVersion.current) return
       const blob = new Blob([result.wav], { type: 'audio/wav' })
-      const name = asset.name.replace(/\.(wav|mp3)$/i, '') + '-noktava.wav'
+      const name = encodedWavName(asset.name)
       const preview: Asset = { id: -Date.now(), name, samples: result.samples, blob, stats: result.stats, sourceRate: SAMPLE_RATE }
       setEncoded({ blob, key: result.key, bytes: result.bytes, name, sourceId: asset.id, settingsSignature: signature, preview })
       addLog(t('Mesaj şifrelendi ve WAV oluşturuldu.', 'Message encrypted and WAV created.'))

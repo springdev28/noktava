@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { HelpCircle, Music2, Plus, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '../lib/i18n'
-import { type Note } from '../lib/audio'
+import { expandPhraseNotes, type Note } from '../lib/audio'
 import { noteName, preferredMidiTrack, readMidi, type MidiScore } from '../lib/midi'
 import { useStudio } from './StudioContext'
 export { noteName }
@@ -13,8 +13,7 @@ export function NoteEditor({ disabled = false }: { disabled?: boolean }) {
   const [help, setHelp] = useState(!midiHelpSeen)
   const input = useRef<HTMLInputElement>(null)
   const locked = disabled || !!busy || loading
-  let cursor = 0
-  const notes = settings.notes.map(note => { const startSeconds = note.startSeconds ?? cursor; const durationSeconds = note.durationSeconds ?? note.duration * 30 / settings.bpm; cursor = startSeconds + durationSeconds; return { ...note, startSeconds, durationSeconds } })
+  const notes = expandPhraseNotes(settings.notes, settings.bpm)
   const end = Math.max(...notes.map(n => n.startSeconds + n.durationSeconds), 1)
   const low = Math.max(0, Math.min(...notes.map(n => n.midi)) - 3), high = Math.min(127, Math.max(...notes.map(n => n.midi)) + 3)
   const visible = notes.slice(page * 32, (page + 1) * 32)

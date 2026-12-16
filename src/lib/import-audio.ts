@@ -8,6 +8,11 @@ export function studioAudioKind(name: string): 'mp3' | 'wav' {
   throw new AudioError('MP3 veya WAV dosyası seç.')
 }
 
+/** Encrypt output stays a WAV even when the source was MP3 or mixed-case. */
+export function encodedWavName(name: string) {
+  return name.replace(/\.(wav|mp3)$/i, '') + '-noktava.wav'
+}
+
 /** MP3 is decoded locally, then downmixed into the same 48 kHz working format. */
 export async function importMp3(file: File): Promise<EditorAudio> {
   if (file.size > MAX_FILE_BYTES) throw new AudioError('Dosya en fazla 50 MB olabilir.')

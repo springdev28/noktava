@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from 'react'
 import { DEFAULT_NOTES, MAX_FILE_BYTES, SAMPLE_RATE, parseNotes, type Settings } from '../lib/audio'
 import { audioTask } from '../lib/worker-client'
-import type { AudioStats, EditCommand, EditorAudio, Selection } from '../lib/editor'
+import { historyLimit, selectionAfterEdit, type AudioStats, type EditCommand, type EditorAudio, type Selection } from '../lib/editor'
 import { importMp3, studioAudioKind } from '../lib/import-audio'
 import type { MidiScore } from '../lib/midi'
 
@@ -55,15 +55,11 @@ function useStudioState() {
     try {
       const result = await audioTask<EditorAudio>('edit', { samples: asset.samples, command })
       // Keep bounded full-buffer history, rather than growing memory indefinitely.
-      const limit = Math.max(1, Math.min(8, Math.floor(64 * 1024 * 1024 / Math.max(1, asset.samples.byteLength))))
-      setPast(list => [...list, asset].slice(-limit)); setFuture([])
+      setPast(list => [...list, asset].slice(-historyLimit(asset.samples.byteLength))); setFuture([])
       const next = makeAsset({ ...result, sourceRate: asset.sourceRate }, asset.name); setAsset(next); setEncoded(null)
-      if (['cut', 'trim', 'paste', 'duplicate'].includes(command.kind)) {
-        const inserted = (next.samples.length - asset.samples.length) / SAMPLE_RATE
-        if (command.kind === 'cut') setSelection({ start: Math.min(command.start, next.samples.length / SAMPLE_RATE), end: Math.min(command.start, next.samples.length / SAMPLE_RATE) })
-        else if (command.kind === 'paste') setSelection({ start: command.start, end: command.start + inserted })
-        else if (command.kind === 'duplicate') setSelection({ start: command.end, end: command.end + inserted })
-        else setSelection({ start: 0, end: next.samples.length / SAMPLE_RATE })
+      const nextSelection = selectionAfterEdit(command.kind, command, asset.samples.length, next.samples.length)
+      if (nextSelection) {
+        setSelection(nextSelection)
         setSettings(s => ({ ...s, startSeconds: 0, endSeconds: undefined }))
       }
       addLog(editNames[command.kind])

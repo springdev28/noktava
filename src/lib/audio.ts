@@ -17,6 +17,7 @@ const CONTROL_DOMAIN = encoder.encode('NKTV4:control')
 const MESSAGE_DOMAIN = encoder.encode('NKTV4:message')
 
 export type Note = { midi: number; duration: number; startSeconds?: number; durationSeconds?: number }
+export type TimedNote = Note & { startSeconds: number; durationSeconds: number }
 export type Settings = {
   notes: Note[]; bpm: number; startSeconds: number; endSeconds?: number
   step?: number; harmonic?: number; pattern?: 'adaptive' | 'fixed'
@@ -63,6 +64,17 @@ export function parseNotes(input: string): Note[] {
     throw new AudioError('MIDI notası 36–84, süre ise 1–8 sekizlik arasında olmalı.')
   }
   return notes
+}
+
+/** Phrase tokens become timed notes for the editor graph and MIDI-style encoding. */
+export function expandPhraseNotes(notes: Note[], bpm: number): TimedNote[] {
+  let cursor = 0
+  return notes.map(note => {
+    const startSeconds = note.startSeconds ?? cursor
+    const durationSeconds = note.durationSeconds ?? note.duration * 30 / bpm
+    cursor = startSeconds + durationSeconds
+    return { ...note, startSeconds, durationSeconds }
+  })
 }
 
 function validateSettings(settings: Settings) {

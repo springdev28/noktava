@@ -20,6 +20,25 @@ export function packAudio(samples: Float32Array, sourceRate = SAMPLE_RATE): Edit
   return { samples, wav: writeWav(samples), stats: audioStats(samples), sourceRate }
 }
 
+/** Undo/redo keeps at most 8 snapshots, or fewer when each buffer is large. */
+export function historyLimit(sampleBytes: number) {
+  return Math.max(1, Math.min(8, Math.floor(64 * 1024 * 1024 / Math.max(1, sampleBytes))))
+}
+
+/** After cut/trim/paste/duplicate, keep the selection on the changed region. */
+export function selectionAfterEdit(kind: EditKind, command: Selection, previousLength: number, nextLength: number, sampleRate = SAMPLE_RATE): Selection | null {
+  if (!['cut', 'trim', 'paste', 'duplicate'].includes(kind)) return null
+  const duration = nextLength / sampleRate
+  const inserted = (nextLength - previousLength) / sampleRate
+  if (kind === 'cut') {
+    const at = Math.min(command.start, duration)
+    return { start: at, end: at }
+  }
+  if (kind === 'paste') return { start: command.start, end: command.start + inserted }
+  if (kind === 'duplicate') return { start: command.end, end: command.end + inserted }
+  return { start: 0, end: duration }
+}
+
 /** Timeline draw stroke → contiguous replacement samples for the worker edit command. */
 export function drawnSamples(input: Float32Array, draft: Map<number, number>) {
   if (!draft.size) return null

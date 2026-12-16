@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { BLOCK_SIZE, DEFAULT_NOTES, SAMPLE_RATE, capacity, decryptAudio, encryptAudio, inspectWav, makeDemo, parseNotes, quadraticWeights, readWav, resample, writeWav, type Encoded } from '../src/lib/audio'
+import { BLOCK_SIZE, DEFAULT_NOTES, SAMPLE_RATE, capacity, decryptAudio, encryptAudio, expandPhraseNotes, inspectWav, makeDemo, parseNotes, quadraticWeights, readWav, resample, writeWav, type Encoded } from '../src/lib/audio'
 
 const settings = { notes: parseNotes(DEFAULT_NOTES), bpm: 120, startSeconds: 0 }
 let source: ArrayBuffer
@@ -170,5 +170,65 @@ describe('note-adaptive encrypted WAV carrier', () => {
     expect(up[3]).toBe(1)
     const same = Float32Array.of(.25, -.5)
     expect(resample({ samples: same, sampleRate: SAMPLE_RATE })).toBe(same)
+  })
+  it('interpolates when downsampling 88.2 kHz and keeps 192 kHz on the legal rate bound', () => {
+    const down = resample({ samples: Float32Array.of(0, 1, 0, -1), sampleRate: 88_200 })
+    expect(down).toHaveLength(2)
+    expect(down[0]).toBe(0)
+    const source = 88_200 / SAMPLE_RATE
+    const t = source - Math.floor(source)
+    expect(down[1]).toBeCloseTo(1 * (1 - t) + 0 * t)
+    const maxRate = resample({ samples: Float32Array.of(.5, -.5, .25, -.25, .125, -.125, .0625, -.0625), sampleRate: 192_000 })
+    expect(maxRate).toHaveLength(2)
+    expect(maxRate[0]).toBe(.5)
+    expect(maxRate[1]).toBe(.125)
+  })
+  it('parses 32-bit integer 96 kHz WAV and encrypts a 96 kHz carrier after resampling', async () => {
+    const frames = 8
+    const buffer = new ArrayBuffer(44 + frames * 4)
+    const view = new DataView(buffer)
+    const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+    label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+    label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true)
+    view.setUint16(22, 1, true); view.setUint32(24, 96_000, true); view.setUint32(28, 96_000 * 4, true)
+    view.setUint16(32, 4, true); view.setUint16(34, 32, true); label(36, 'data')
+    view.setUint32(40, frames * 4, true)
+    view.setInt32(44, Math.round(.25 * 2147483647), true)
+    const audio = readWav(buffer)
+    expect(audio.sampleRate).toBe(96_000)
+    expect(audio.samples[0]).toBeCloseTo(.25, 6)
+    expect(resample(audio)).toHaveLength(4)
+
+    const result = await encryptAudio(writeWav(new Float32Array(96_000 * 48), 96_000), '96k', settings)
+    expect(readWav(result.wav).sampleRate).toBe(SAMPLE_RATE)
+    expect(await decryptAudio(result.wav, result.key)).toBe('96k')
+  }, 20_000)
+  it('parses a WAV whose data chunk appears before fmt', () => {
+    const samples = Float32Array.of(.5, -.25, .125)
+    const dataSize = samples.length * 2
+    const buffer = new ArrayBuffer(44 + dataSize)
+    const view = new DataView(buffer)
+    const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+    label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+    label(12, 'data'); view.setUint32(16, dataSize, true)
+    for (let i = 0; i < samples.length; i++) view.setInt16(20 + i * 2, Math.round(samples[i] * 32767), true)
+    const fmt = 20 + dataSize
+    label(fmt, 'fmt '); view.setUint32(fmt + 4, 16, true); view.setUint16(fmt + 8, 1, true)
+    view.setUint16(fmt + 10, 1, true); view.setUint32(fmt + 12, SAMPLE_RATE, true)
+    view.setUint32(fmt + 16, SAMPLE_RATE * 2, true); view.setUint16(fmt + 20, 2, true); view.setUint16(fmt + 22, 16, true)
+    const parsed = readWav(buffer)
+    expect(parsed.sampleRate).toBe(SAMPLE_RATE)
+    expect(parsed.samples[0]).toBeCloseTo(.5, 4)
+    expect(parsed.samples[2]).toBeCloseTo(.125, 4)
+  })
+  it('expands phrase notes into consecutive timed notes using tempo', () => {
+    const notes = expandPhraseNotes(parseNotes(DEFAULT_NOTES), 120)
+    expect(notes.map(n => n.startSeconds)).toEqual([0, .5, 1, 1.25])
+    expect(notes.map(n => n.durationSeconds)).toEqual([.5, .5, .25, .25])
+    const mixed = expandPhraseNotes([{ midi: 60, duration: 2, startSeconds: .1, durationSeconds: .2 }, { midi: 64, duration: 1 }], 60)
+    expect(mixed[0].startSeconds).toBeCloseTo(.1)
+    expect(mixed[0].durationSeconds).toBeCloseTo(.2)
+    expect(mixed[1].startSeconds).toBeCloseTo(.3)
+    expect(mixed[1].durationSeconds).toBeCloseTo(.5)
   })
 })

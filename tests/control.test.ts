@@ -106,6 +106,13 @@ describe('encrypted in-audio control packets', () => {
     expect(info).toMatchObject({ version: 4, locked: true, authenticated: false, controlEncrypted: true })
     for (const field of ['notes', 'bpm', 'step', 'harmonic', 'pattern', 'startSeconds', 'endSeconds', 'ciphertextBytes', 'ciphertextHex']) expect(info).not.toHaveProperty(field)
   })
+  it('rejects reserved public-header bytes without unlocking control details', () => {
+    expect(() => inspectCarrier(changeBit(encoded.wav, 5 * 8))).toThrow('geçersiz')
+    expect(() => inspectCarrier(changeBit(encoded.wav, 12 * 8))).toThrow('geçersiz')
+    const info = inspectCarrier(encoded.wav)
+    expect(info).toMatchObject({ locked: true, authenticated: false })
+    expect(info).not.toHaveProperty('notes')
+  })
   it('stays locked after a header offset and still withholds notes from a prefixed carrier', () => {
     const samples = pcm(encoded.wav)
     const shift = 1024

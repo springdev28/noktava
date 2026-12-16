@@ -3,7 +3,7 @@ import { AudioLines, BookOpen, LockKeyhole, UnlockKeyhole } from 'lucide-react'
 import { Brand } from '../components/Brand'
 import { LanguageSwitch } from '../components/LanguageSwitch'
 import { useI18n } from '../lib/i18n'
-import { Link, useRouter } from '../lib/router'
+import { Link, encodeToolPath, useRouter } from '../lib/router'
 import './workspace.css'
 
 const tools = [
@@ -16,7 +16,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { t } = useI18n()
   const { path } = useRouter()
   const main = useRef<HTMLElement>(null)
-  const activeTool = tools.find(tool => tool.href === (path === '/encode' ? '/panel' : path))
+  const activeTool = tools.find(tool => tool.href === encodeToolPath(path))
   const title = activeTool
     ? t(activeTool.label, activeTool.english)
     : path === '/guide' ? t('Kullanım kılavuzu') : t('Sayfa bulunamadı')
