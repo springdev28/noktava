@@ -78,6 +78,21 @@ describe('note-adaptive encrypted WAV carrier', () => {
     expect(await decryptAudio(full.wav, full.key)).toBe('x'.repeat(max))
     await expect(encryptAudio(source, 'x'.repeat(max + 1), settings)).rejects.toThrow('kapasitesi')
   })
+  it('limits capacity by UTF-8 bytes, not JavaScript string length', async () => {
+    const max = capacity(readWav(source).samples.length, settings)
+    expect(max).toBeGreaterThan(4)
+    const emoji = '🔐'
+    expect(emoji.length).toBe(2)
+    expect(new TextEncoder().encode(emoji).length).toBe(4)
+    const overflow = emoji.repeat(Math.floor(max / 2))
+    expect(overflow.length).toBeLessThanOrEqual(max)
+    expect(new TextEncoder().encode(overflow).length).toBeGreaterThan(max)
+    await expect(encryptAudio(source, overflow, settings)).rejects.toThrow('kapasitesi')
+    const fit = emoji.repeat(Math.floor(max / 4))
+    const result = await encryptAudio(source, fit, settings)
+    expect(result.bytes).toBe(new TextEncoder().encode(fit).length)
+    expect(await decryptAudio(result.wav, result.key)).toBe(fit)
+  }, 20_000)
   it('validates note, tempo and start settings', () => {
     for (const text of ['', '60', '60:0', '85:1', '60:1,', 'NaN:2']) expect(() => parseNotes(text)).toThrow()
     expect(() => capacity(48 * SAMPLE_RATE, { ...settings, bpm: 0 })).toThrow()
@@ -101,6 +116,32 @@ describe('note-adaptive encrypted WAV carrier', () => {
     new DataView(corrupt).setUint32(40, 0xffffffff, true)
     expect(() => readWav(corrupt)).toThrow('eksik')
     expect(() => readWav(new ArrayBuffer(44))).toThrow('WAV')
+  })
+  it('keeps the first data chunk when a second data chunk follows, and skips an odd-sized pad chunk', () => {
+    const first = Float32Array.of(.5, -.25)
+    const second = Float32Array.of(1, -1, .75)
+    const junk = Uint8Array.of(0x7f)
+    const firstBytes = first.length * 2
+    const secondBytes = second.length * 2
+    const buffer = new ArrayBuffer(12 + 8 + 16 + 8 + 1 + 1 + 8 + firstBytes + 8 + secondBytes)
+    const view = new DataView(buffer)
+    const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+    label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+    label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true)
+    view.setUint16(22, 1, true); view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 2, true)
+    view.setUint16(32, 2, true); view.setUint16(34, 16, true)
+    label(36, 'JUNK'); view.setUint32(40, 1, true); view.setUint8(44, junk[0])
+    const data = 46
+    label(data, 'data'); view.setUint32(data + 4, firstBytes, true)
+    view.setInt16(data + 8, Math.round(first[0] * 32767), true)
+    view.setInt16(data + 10, Math.round(first[1] * 32767), true)
+    const extra = data + 8 + firstBytes
+    label(extra, 'data'); view.setUint32(extra + 4, secondBytes, true)
+    view.setInt16(extra + 8, Math.round(second[0] * 32767), true)
+    const parsed = readWav(buffer)
+    expect(parsed.samples).toHaveLength(2)
+    expect(parsed.samples[0]).toBeCloseTo(.5, 4)
+    expect(parsed.samples[1]).toBeCloseTo(-.25, 4)
   })
   it('downmixes stereo PCM before encryption and rejects more than two channels', async () => {
     const frames = SAMPLE_RATE * 48

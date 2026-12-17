@@ -28,6 +28,9 @@ describe('app routes and internal links', () => {
     expect(isInternalLink('/panel', click({ defaultPrevented: true }))).toBe(false)
     expect(isInternalLink('/panel', click(), '_blank')).toBe(false)
     expect(isInternalLink('https://baharyuksel.dev/', click())).toBe(false)
+    expect(isInternalLink('//example.com/panel', click())).toBe(false)
+    expect(isInternalLink('javascript:/panel', click())).toBe(false)
+    expect(isInternalLink('mailto:user@example.com', click())).toBe(false)
   })
 })
 

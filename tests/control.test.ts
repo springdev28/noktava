@@ -1,4 +1,4 @@
-import { createDecipheriv } from 'node:crypto'
+import { createCipheriv, createDecipheriv } from 'node:crypto'
 import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { capacity, decodeCarrier, decryptAudio, decryptReply, encryptAudio, headerBlocks, inspectCarrier, parseNotes, readWav, SAMPLE_RATE, writeWav, type Encoded } from '../src/lib/audio'
 import { legacyFixture } from './fixtures/legacy'
@@ -83,6 +83,30 @@ function changeBit(wav: ArrayBuffer, block: number, bin = 256) {
   for (let i = 0; i < size; i++) samples[block * size + i] += change * basis[i]
   return writeWav(samples)
 }
+function writeBits(samples: Float32Array, bytes: Buffer, control = false) {
+  for (let i = 0; i < bytes.length * 8; i++) {
+    const block = control ? bootBlocks + Math.floor(i / 16) : i
+    const bin = control ? 256 + 16 * (i % 16) : 256
+    const basis = vector(bin), value = project(samples, block, basis)
+    const bit = (bytes[i >> 3] >> (7 - i % 8)) & 1
+    const change = .1 * (2 * Math.round((value / .1 - bit) / 2) + bit) - value
+    for (let t = 0; t < size; t++) samples[block * size + t] += change * basis[t]
+  }
+}
+function rewriteControl(result: Encoded, mutate: (plain: Buffer) => void) {
+  const samples = pcm(result.wav)
+  const bootstrap = bytesFromAudio(samples, 28)
+  const encrypted = bytesFromAudio(samples, bootstrap.readUInt32LE(8), true)
+  const iv = Buffer.from(bootstrap.subarray(16, 28))
+  const aad = Buffer.concat([Buffer.from('NKTV4:control'), bootstrap])
+  const plain = openPacket(encrypted, result.key, iv, aad)
+  mutate(plain)
+  const cipher = createCipheriv('aes-256-gcm', Buffer.from(result.key, 'hex'), iv)
+  cipher.setAAD(aad)
+  const next = Buffer.concat([cipher.update(plain), cipher.final(), cipher.getAuthTag()])
+  writeBits(samples, next, true)
+  return writeWav(samples)
+}
 
 describe('encrypted in-audio control packets', () => {
   it('is independently recoverable from only PCM and the key', () => {
@@ -104,6 +128,9 @@ describe('encrypted in-audio control packets', () => {
   it('exposes no notes, timing, payload length or settings before authentication', () => {
     const info = inspectCarrier(encoded.wav)
     expect(info).toMatchObject({ version: 4, locked: true, authenticated: false, controlEncrypted: true })
+    if (!info.locked) throw new Error('expected locked v4 inspection')
+    expect(info.encryptedControlBytes).toBeGreaterThanOrEqual(42)
+    expect(info.encryptedControlBytes).toBeLessThanOrEqual(106536)
     for (const field of ['notes', 'bpm', 'step', 'harmonic', 'pattern', 'startSeconds', 'endSeconds', 'ciphertextBytes', 'ciphertextHex']) expect(info).not.toHaveProperty(field)
   })
   it('rejects reserved public-header bytes without unlocking control details', () => {
@@ -157,6 +184,24 @@ describe('encrypted in-audio control packets', () => {
       expect(new Uint8Array(control.iv as Uint8Array)).not.toEqual(new Uint8Array(message.iv as Uint8Array))
       expect(control.tagLength).toBe(128); expect(message.tagLength).toBe(128)
       expect(control.additionalData).not.toEqual(message.additionalData)
+    } finally { spy.mockRestore() }
+  })
+  it('rejects reserved authenticated control fields without extracting the message', async () => {
+    for (const offset of [3, 22, 23]) {
+      const damaged = rewriteControl(encoded, plain => { plain[offset] = 1 })
+      const spy = vi.spyOn(crypto.subtle, 'decrypt')
+      try {
+        await expect(decodeCarrier(damaged, encoded.key)).rejects.toThrow('geçersiz')
+        expect(spy).toHaveBeenCalledTimes(1)
+      } finally { spy.mockRestore() }
+    }
+  })
+  it('rejects an authenticated control packet that advertises an overlong message', async () => {
+    const damaged = rewriteControl(encoded, plain => { plain.writeUInt32LE(4097, 8) })
+    const spy = vi.spyOn(crypto.subtle, 'decrypt')
+    try {
+      await expect(decodeCarrier(damaged, encoded.key)).rejects.toThrow('geçersiz veya dosya kesilmiş')
+      expect(spy).toHaveBeenCalledTimes(1)
     } finally { spy.mockRestore() }
   })
   it.each([0, 24 * 8, 47 * 8])('rejects an altered control bit %s before opening the payload', async bit => {

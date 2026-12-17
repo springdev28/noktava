@@ -66,6 +66,18 @@ describe('MIDI import and authenticated note timing', () => {
     long.addTrack().addNote({ midi: 60, ticks: 0, durationTicks: 601 * 960, velocity: .7 })
     expect(() => readMidi(bytes(long))).toThrow('10 dakika')
   })
+  it('accepts MIDI format 0 and names a nameless file from the caller', () => {
+    const midi = new Midi()
+    midi.header.fromJSON({ name: '', ppq: 480, tempos: [{ ticks: 0, bpm: 90 }], timeSignatures: [], keySignatures: [], meta: [] })
+    midi.addTrack().addNote({ midi: 67, ticks: 0, durationTicks: 240, velocity: .7 })
+    const source = bytes(midi)
+    new DataView(source).setUint16(8, 0)
+    const parsed = readMidi(source, 'phrase.mid')
+    expect(parsed.name).toBe('phrase.mid')
+    expect(parsed.bpm).toBe(90)
+    expect(parsed.tracks).toHaveLength(1)
+    expect(parsed.tracks[0].notes[0].midi).toBe(67)
+  })
   it('flags channel-9 percussion and prefers the first pitched track for encryption', () => {
     const midi = new Midi()
     midi.header.fromJSON({ name: '', ppq: 480, tempos: [{ ticks: 0, bpm: 120 }], timeSignatures: [], keySignatures: [], meta: [] })
@@ -141,6 +153,12 @@ describe('clipboard editing', () => {
     const paste = editSamples(source, { kind: 'paste', start: 2 / SAMPLE_RATE, end: 2 / SAMPLE_RATE, clipboard: Float32Array.of(.8, .9) })
     expect(Array.from(paste)).toEqual(Array.from(Float32Array.of(.1, .2, .8, .9, .3, .4)))
     expect(editSamples(source, { kind: 'duplicate', start: 1 / SAMPLE_RATE, end: 3 / SAMPLE_RATE })).toEqual(Float32Array.of(.1, .2, .3, .2, .3, .4))
+    expect(source).toEqual(Float32Array.of(.1, .2, .3, .4))
+  })
+  it('pastes at the selection start without deleting the selected samples', () => {
+    const source = Float32Array.of(.1, .2, .3, .4)
+    const pasted = editSamples(source, { kind: 'paste', start: 1 / SAMPLE_RATE, end: 3 / SAMPLE_RATE, clipboard: Float32Array.of(.9) })
+    expect(Array.from(pasted)).toEqual(Array.from(Float32Array.of(.1, .9, .2, .3, .4)))
     expect(source).toEqual(Float32Array.of(.1, .2, .3, .4))
   })
   it('rejects invalid clipboard samples and duration overflow', () => {

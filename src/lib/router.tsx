@@ -20,7 +20,7 @@ export function isInternalLink(
   event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean },
   target?: string,
 ) {
-  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !target && href.startsWith('/')
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey && !target && href.startsWith('/') && !href.startsWith('//')
 }
 
 export function Router({ children }: { children: ReactNode }) {
