@@ -95,8 +95,18 @@ describe('note-adaptive encrypted WAV carrier', () => {
   }, 20_000)
   it('validates note, tempo and start settings', () => {
     for (const text of ['', '60', '60:0', '85:1', '60:1,', 'NaN:2']) expect(() => parseNotes(text)).toThrow()
+    expect(parseNotes(Array.from({ length: 16 }, () => '60:1').join(','))).toHaveLength(16)
+    expect(() => parseNotes(Array.from({ length: 17 }, () => '60:1').join(','))).toThrow('16 nota')
     expect(() => capacity(48 * SAMPLE_RATE, { ...settings, bpm: 0 })).toThrow()
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, bpm: 39 })).toThrow()
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, bpm: 241 })).toThrow()
     expect(() => capacity(48 * SAMPLE_RATE, { ...settings, startSeconds: -1 })).toThrow()
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, pattern: 'other' as 'fixed' })).toThrow('desen')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, timing: 'repeat' as 'loop' })).toThrow()
+    const timed = { notes: [{ midi: 60, duration: 1, startSeconds: 10, durationSeconds: .25 }], bpm: 1, startSeconds: 0, timing: 'timeline' as const }
+    expect(capacity(48 * SAMPLE_RATE, timed)).toBeGreaterThanOrEqual(0)
+    expect(() => capacity(48 * SAMPLE_RATE, { ...timed, bpm: 1000 })).toThrow()
+    expect(() => capacity(48 * SAMPLE_RATE, { ...timed, notes: [{ midi: 128, duration: 1, startSeconds: 10, durationSeconds: .25 }] })).toThrow()
     expect(capacity(SAMPLE_RATE, settings)).toBe(0)
   })
   it('honors a custom tempo, phrase and later start', async () => {
@@ -110,12 +120,43 @@ describe('note-adaptive encrypted WAV carrier', () => {
     expect(await decryptAudio(result.wav, result.key)).toBe('M')
     expect(readWav(result.wav).samples.every(n => Math.abs(n) < .99)).toBe(true)
   })
+  it('scales peaks above 0.70 before embedding and leaves a 0.70 peak unchanged outside the carrier', async () => {
+    const bounded = { ...settings, endSeconds: 40 }
+    const wav = (peak: number) => writeWav(new Float32Array(SAMPLE_RATE * 48).fill(peak))
+    const pcm16 = (peak: number) => Math.round(peak * 32768) / 32768
+    const quiet = await encryptAudio(wav(.7), 'M', bounded)
+    expect(readWav(quiet.wav).samples[45 * SAMPLE_RATE]).toBeCloseTo(pcm16(.7), 7)
+    expect(await decryptAudio(quiet.wav, quiet.key)).toBe('M')
+    const hot = await encryptAudio(wav(.71), 'M', bounded)
+    expect(readWav(hot.wav).samples[45 * SAMPLE_RATE]).toBeCloseTo(pcm16(.7), 7)
+    expect(await decryptAudio(hot.wav, hot.key)).toBe('M')
+  })
   it('rejects truncated and forged RIFF chunks before processing', () => {
     expect(() => readWav(source.slice(0, 100))).toThrow('eksik')
     const corrupt = source.slice(0)
     new DataView(corrupt).setUint32(40, 0xffffffff, true)
     expect(() => readWav(corrupt)).toThrow('eksik')
     expect(() => readWav(new ArrayBuffer(44))).toThrow('WAV')
+  })
+  it('uses the last fmt chunk when two are present, so an illegal first fmt cannot mask a later one', () => {
+    const samples = Float32Array.of(.5, -.25, .125, -.5)
+    const dataSize = samples.length * 2
+    const buffer = new ArrayBuffer(12 + 24 + 24 + 8 + dataSize)
+    const view = new DataView(buffer)
+    const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+    label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+    label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true)
+    view.setUint16(22, 1, true); view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE, true)
+    view.setUint16(32, 1, true); view.setUint16(34, 8, true)
+    label(36, 'fmt '); view.setUint32(40, 16, true); view.setUint16(44, 1, true)
+    view.setUint16(46, 1, true); view.setUint32(48, SAMPLE_RATE, true); view.setUint32(52, SAMPLE_RATE * 2, true)
+    view.setUint16(56, 2, true); view.setUint16(58, 16, true)
+    label(60, 'data'); view.setUint32(64, dataSize, true)
+    for (let i = 0; i < samples.length; i++) view.setInt16(68 + i * 2, Math.round(samples[i] * 32767), true)
+    const parsed = readWav(buffer)
+    expect(parsed.sampleRate).toBe(SAMPLE_RATE)
+    expect(parsed.samples).toHaveLength(4)
+    expect(parsed.samples[0]).toBeCloseTo(.5, 4)
   })
   it('keeps the first data chunk when a second data chunk follows, and skips an odd-sized pad chunk', () => {
     const first = Float32Array.of(.5, -.25)
@@ -193,6 +234,13 @@ describe('note-adaptive encrypted WAV carrier', () => {
     await expect(decryptAudio(encoded.wav, encoded.key, { headerOffsetSamples: SAMPLE_RATE * 60 + 1 })).rejects.toThrow('Başlık konumu')
     await expect(decryptAudio(encoded.wav, encoded.key, { headerOffsetSamples: readWav(encoded.wav).samples.length })).rejects.toThrow('Başlık konumu')
   })
+  it('accepts a header offset of exactly 60 seconds when the file is longer', async () => {
+    const shift = SAMPLE_RATE * 60
+    const samples = readWav(encoded.wav).samples
+    const prefixed = new Float32Array(samples.length + shift)
+    prefixed.set(samples, shift)
+    expect(await decryptAudio(writeWav(prefixed), encoded.key, { headerOffsetSamples: shift })).toBe('Şifre 🔐')
+  }, 20_000)
   it('accepts a hex key with wrapping whitespace', async () => {
     const wrapped = `${encoded.key.slice(0, 32)}\n ${encoded.key.slice(32)}`
     expect(await decryptAudio(encoded.wav, wrapped)).toBe('Şifre 🔐')

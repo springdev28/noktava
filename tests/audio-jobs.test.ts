@@ -20,6 +20,29 @@ describe('audio worker jobs', () => {
     expect(inspection.duration).toBe(4 / 44100)
     expect(inspection.sampleCount).toBe(Math.floor(4 * SAMPLE_RATE / 44100))
   })
+  it('loads 24-bit 44.1 kHz WAV at native duration then resamples to 48 kHz for editing', async () => {
+    const frames = 441
+    const buffer = new ArrayBuffer(44 + frames * 3)
+    const view = new DataView(buffer)
+    const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+    label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+    label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true)
+    view.setUint16(22, 1, true); view.setUint32(24, 44100, true); view.setUint32(28, 44100 * 3, true)
+    view.setUint16(32, 3, true); view.setUint16(34, 24, true); label(36, 'data')
+    view.setUint32(40, frames * 3, true)
+    const integer = Math.round(.5 * 8388607)
+    for (let i = 0; i < frames; i++) {
+      view.setUint8(44 + i * 3, integer & 0xff)
+      view.setUint8(45 + i * 3, integer >> 8 & 0xff)
+      view.setUint8(46 + i * 3, integer >> 16 & 0xff)
+    }
+    const preview = await runAudioJob({ operation: 'waveform', buffer }) as { duration: number }
+    expect(preview.duration).toBe(frames / 44100)
+    const loaded = await runAudioJob({ operation: 'load', buffer }) as { samples: Float32Array; sourceRate: number }
+    expect(loaded.sourceRate).toBe(44100)
+    expect(loaded.samples.length).toBe(Math.floor(frames * SAMPLE_RATE / 44100))
+    expect(loaded.samples[0]).toBeCloseTo(.5, 4)
+  })
   it('decrypts to plaintext only and never copies authenticated control details onto the reply', async () => {
     const source = writeWav(new Float32Array(SAMPLE_RATE * 48))
     const encoded = await encryptAudio(source, 'Gizli', settings)

@@ -204,6 +204,37 @@ describe('encrypted in-audio control packets', () => {
       expect(spy).toHaveBeenCalledTimes(1)
     } finally { spy.mockRestore() }
   })
+  it.each([
+    ['timing mode 3', (plain: Buffer) => { plain[0] = 3 }],
+    ['pattern 2', (plain: Buffer) => { plain[2] = 2 }],
+    ['harmonic 1', (plain: Buffer) => { plain[1] = 1 }],
+    ['tempo 0', (plain: Buffer) => { plain.writeUInt16LE(0, 4) }],
+    ['note count 0', (plain: Buffer) => { plain.writeUInt16LE(0, 20) }],
+    ['tag-only message length', (plain: Buffer) => { plain.writeUInt32LE(16, 8) }],
+    ['first message block inside the control region', (plain: Buffer) => { plain.writeUInt32LE(0, 12) }],
+    ['end sample past the PCM', (plain: Buffer) => { plain.writeUInt32LE(pcm(encoded.wav).length + 1, 16) }],
+  ])('rejects authenticated control %s without extracting the message', async (_name, mutate) => {
+    const damaged = rewriteControl(encoded, mutate)
+    const spy = vi.spyOn(crypto.subtle, 'decrypt')
+    try {
+      await expect(decodeCarrier(damaged, encoded.key)).rejects.toThrow()
+      expect(spy).toHaveBeenCalledTimes(1)
+    } finally { spy.mockRestore() }
+  })
+  it('does not release plaintext when authenticated settings still parse but do not match the payload', async () => {
+    const damaged = rewriteControl(encoded, plain => { plain[1] = 5 })
+    const spy = vi.spyOn(crypto.subtle, 'decrypt')
+    try {
+      await expect(decodeCarrier(damaged, encoded.key)).rejects.toThrow('doğrulanamadı')
+      expect(spy).toHaveBeenCalledTimes(2)
+    } finally { spy.mockRestore() }
+  })
+  it('reports the advertised encrypted control length without unlocking notes', () => {
+    const info = inspectCarrier(encoded.wav)
+    const advertised = bytesFromAudio(pcm(encoded.wav), 28).readUInt32LE(8)
+    expect(info).toMatchObject({ locked: true, authenticated: false, encryptedControlBytes: advertised })
+    expect(info).not.toHaveProperty('notes')
+  })
   it.each([0, 24 * 8, 47 * 8])('rejects an altered control bit %s before opening the payload', async bit => {
     const damaged = changeBit(encoded.wav, bootBlocks + Math.floor(bit / 16), 256 + 16 * (bit % 16))
     const spy = vi.spyOn(crypto.subtle, 'decrypt')
@@ -258,5 +289,18 @@ describe('saved legacy carriers', () => {
     const metadata = 44 + view.getUint32(40, true) + 8
     view.setFloat32(metadata + 8 + 9, 2, true)
     await expect(decryptAudio(wav, fixture.key)).rejects.toThrow('doğrulanamadı')
+  })
+  it('rejects a second nktm chunk instead of picking one of two timing tables', async () => {
+    const fixture = legacyFixture(3)
+    const extra = 16
+    const next = new ArrayBuffer(fixture.wav.byteLength + extra)
+    new Uint8Array(next).set(new Uint8Array(fixture.wav))
+    const view = new DataView(next)
+    view.setUint32(4, view.getUint32(4, true) + extra, true)
+    const offset = fixture.wav.byteLength
+    for (let i = 0; i < 4; i++) view.setUint8(offset + i, 'nktm'.charCodeAt(i))
+    view.setUint32(offset + 4, 8, true)
+    expect(() => inspectCarrier(next)).toThrow('Nota zaman başlığı')
+    await expect(decryptAudio(next, fixture.key)).rejects.toThrow('Nota zaman başlığı')
   })
 })
