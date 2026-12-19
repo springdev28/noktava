@@ -10,6 +10,37 @@ beforeAll(async () => {
   encoded = await encryptAudio(source, 'Şifre 🔐', settings)
 }, 20_000)
 
+function writePcm24Wav(samples: Float32Array, rate = SAMPLE_RATE) {
+  const buffer = new ArrayBuffer(44 + samples.length * 3)
+  const view = new DataView(buffer)
+  const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+  label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+  label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 3, true)
+  view.setUint16(32, 3, true); view.setUint16(34, 24, true); label(36, 'data')
+  view.setUint32(40, samples.length * 3, true)
+  for (let i = 0; i < samples.length; i++) {
+    const integer = Math.max(-8388608, Math.min(8388607, Math.round(samples[i] * 8388607)))
+    view.setUint8(44 + i * 3, integer & 0xff)
+    view.setUint8(45 + i * 3, integer >> 8 & 0xff)
+    view.setUint8(46 + i * 3, integer >> 16 & 0xff)
+  }
+  return buffer
+}
+
+function writeIeeeFloatWav(samples: Float32Array, rate = SAMPLE_RATE) {
+  const buffer = new ArrayBuffer(44 + samples.length * 4)
+  const view = new DataView(buffer)
+  const label = (offset: number, text: string) => [...text].forEach((c, i) => view.setUint8(offset + i, c.charCodeAt(0)))
+  label(0, 'RIFF'); view.setUint32(4, buffer.byteLength - 8, true); label(8, 'WAVE')
+  label(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 3, true)
+  view.setUint16(22, 1, true); view.setUint32(24, rate, true); view.setUint32(28, rate * 4, true)
+  view.setUint16(32, 4, true); view.setUint16(34, 32, true); label(36, 'data')
+  view.setUint32(40, samples.length * 4, true)
+  for (let i = 0; i < samples.length; i++) view.setFloat32(44 + i * 4, samples[i], true)
+  return buffer
+}
+
 /** Minimal 16-bit stereo PCM WAV so downmix happens before encryption. */
 function writeStereoWav(left: Float32Array, right: Float32Array) {
   const frames = left.length
@@ -108,6 +139,22 @@ describe('note-adaptive encrypted WAV carrier', () => {
     expect(() => capacity(48 * SAMPLE_RATE, { ...timed, bpm: 1000 })).toThrow()
     expect(() => capacity(48 * SAMPLE_RATE, { ...timed, notes: [{ midi: 128, duration: 1, startSeconds: 10, durationSeconds: .25 }] })).toThrow()
     expect(capacity(SAMPLE_RATE, settings)).toBe(0)
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, step: .019 })).toThrow('Yerleştirme gücü')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, step: .21 })).toThrow('Yerleştirme gücü')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, harmonic: 1.5 })).toThrow('Harmonik')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, harmonic: 1 })).toThrow('Harmonik')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, startSeconds: 3601 })).toThrow('Başlangıç')
+    expect(capacity(48 * SAMPLE_RATE, { ...settings, startSeconds: 3600 })).toBe(0)
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, endSeconds: 0 })).toThrow('Bitiş')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...settings, endSeconds: 601 })).toThrow('Bitiş')
+    expect(capacity(48 * SAMPLE_RATE, { ...settings, endSeconds: 600 })).toBeGreaterThan(0)
+    expect(() => capacity(48 * SAMPLE_RATE, { notes: [], bpm: 120, startSeconds: 0 })).toThrow('Nota dizisi')
+    expect(() => capacity(48 * SAMPLE_RATE, { notes: [{ midi: 35, duration: 1 }], bpm: 120, startSeconds: 0 })).toThrow('Nota dizisi')
+    expect(() => capacity(48 * SAMPLE_RATE, { notes: [{ midi: 60, duration: 9 }], bpm: 120, startSeconds: 0 })).toThrow('Nota dizisi')
+    const oneSample = { notes: [{ midi: 60, duration: 1, startSeconds: 0, durationSeconds: 1 / SAMPLE_RATE }], bpm: 120, startSeconds: 0, timing: 'timeline' as const }
+    expect(capacity(48 * SAMPLE_RATE, oneSample)).toBeGreaterThanOrEqual(0)
+    expect(() => capacity(48 * SAMPLE_RATE, { ...oneSample, notes: [{ midi: 60, duration: 1, startSeconds: 0, durationSeconds: 1 / SAMPLE_RATE / 2 }] })).toThrow('Nota zamanları')
+    expect(() => capacity(48 * SAMPLE_RATE, { ...oneSample, notes: [{ midi: 60, duration: 1, startSeconds: 0, durationSeconds: 600.002 }] })).toThrow('Nota zamanları')
   })
   it('honors a custom tempo, phrase and later start', async () => {
     const custom = { notes: parseNotes('67:1, 69:1, 72:2'), bpm: 180, startSeconds: 10 }
@@ -137,6 +184,12 @@ describe('note-adaptive encrypted WAV carrier', () => {
     new DataView(corrupt).setUint32(40, 0xffffffff, true)
     expect(() => readWav(corrupt)).toThrow('eksik')
     expect(() => readWav(new ArrayBuffer(44))).toThrow('WAV')
+    const odd = writeWav(Float32Array.of(.1, .2))
+    new DataView(odd).setUint32(40, 3, true)
+    expect(() => readWav(odd)).toThrow('16/24/32')
+    const hot = writeIeeeFloatWav(Float32Array.of(1.0002))
+    expect(() => readWav(hot)).toThrow('geçersiz örnekler')
+    expect(readWav(writeIeeeFloatWav(Float32Array.of(1, -1))).samples).toEqual(Float32Array.of(1, -1))
   })
   it('uses the last fmt chunk when two are present, so an illegal first fmt cannot mask a later one', () => {
     const samples = Float32Array.of(.5, -.25, .125, -.5)
@@ -272,6 +325,20 @@ describe('note-adaptive encrypted WAV carrier', () => {
     expect(maxRate[0]).toBe(.5)
     expect(maxRate[1]).toBe(.125)
   })
+  it('encrypts 24-bit PCM and IEEE-float carriers after converting them to the 48 kHz working format', async () => {
+    const frames = SAMPLE_RATE * 48
+    const pcm24 = writePcm24Wav(Float32Array.from({ length: frames }, (_, i) => i % 2 ? -.25 : .5))
+    expect(readWav(pcm24).samples[0]).toBeCloseTo(.5, 5)
+    expect(readWav(pcm24).samples[1]).toBeCloseTo(-.25, 5)
+    const from24 = await encryptAudio(pcm24, '24b', settings)
+    expect(readWav(from24.wav).sampleRate).toBe(SAMPLE_RATE)
+    expect(await decryptAudio(from24.wav, from24.key)).toBe('24b')
+
+    const ieee = writeIeeeFloatWav(new Float32Array(frames).fill(.25))
+    expect(readWav(ieee).samples[0]).toBeCloseTo(.25)
+    const fromFloat = await encryptAudio(ieee, 'f32', settings)
+    expect(await decryptAudio(fromFloat.wav, fromFloat.key)).toBe('f32')
+  }, 30_000)
   it('parses 32-bit integer 96 kHz WAV and encrypts a 96 kHz carrier after resampling', async () => {
     const frames = 8
     const buffer = new ArrayBuffer(44 + frames * 4)
